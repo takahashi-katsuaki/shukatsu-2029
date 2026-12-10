@@ -40,7 +40,9 @@ jobs:
           # Generate UTF-8 safe version.json for in-app GitHub OTA auto-update detection
           BUILD_VER="${BUILD_VER}" SHORT_SHA="${SHORT_SHA}" BUILD_ISO="${BUILD_ISO}" python3 - <<'PYEOF'
           import json, os, subprocess
-          msg = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()[:120]
+          msg = subprocess.check_output(
+              ["git", "log", "-1", "--pretty=%s"], text=True, encoding="utf-8"
+          ).strip()[:120]
           data = {
               "version": os.environ["BUILD_VER"],
               "commit": os.environ["SHORT_SHA"],
