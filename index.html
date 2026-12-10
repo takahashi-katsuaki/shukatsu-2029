@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>キャリパス29｜企業フォルダ・直近締切・スワイプ提出チェック（29卒就活）</title>
+  <meta name="description" content="志望企業ごとのフォルダで夏インターン・説明会の締切を網羅し、全企業横断の直近締切リストとTinder式スワイプ提出チェックでフォルダへ自動反映する2029年卒向けiPhoneアプリ。" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="キャリパス29" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="mode-pc">
+  <!-- GitHub OTA Auto-Update Banner (appears when a new GitHub deploy is detected) -->
+  <div id="updateBanner" class="update-banner hidden" role="status" aria-live="polite"></div>
+
+  <!-- Urgent Deadline Strip (Desktop) -->
+  <div id="urgentRibbon" class="urgent-ribbon hidden" role="alert" aria-live="polite"></div>
+
+  <!-- Clean White Desktop Header + Big Sakurai Color-Coded Navigation Tabs -->
+  <header class="app-header">
+    <div class="header-top-row">
+      <button id="btnLogoHome" class="brand-lockup" type="button" data-help="志望企業のフォルダ一覧に戻ります">
+        <div class="brand-icon" aria-hidden="true">29卒</div>
+        <div>
+          <div class="brand-title">キャリパス29</div>
+          <div class="brand-sub">企業フォルダ × 直近締切 × スワイプ提出管理</div>
+        </div>
+      </button>
+
+      <div class="mode-switcher" role="group" aria-label="表示モード切替">
+        <button id="btnModePC" class="mode-btn active" type="button" data-mode="pc" data-help="PCの広い画面でフォルダ管理・ES執筆・スワイプ確認を行います">💻 PC</button>
+        <button id="btnModeMobile" class="mode-btn" type="button" data-mode="mobile" data-help="iPhone画面に切り替えて指でスワイプ提出チェック・通知確認を行います">📱 iPhone</button>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnConfirmDecisionHeader" class="btn btn-amber btn-sm" type="button" data-help="決まったWeb面談やインターンをアプリ＆Googleカレンダーへ即反映します">
+          🎉 面談・インターン決定
+        </button>
+        <button id="btnProfileHeader" class="btn btn-white btn-sm" type="button" data-help="Googleアカウント・個人情報・GitHub自動更新・データバックアップを開きます">
+          <span id="headerAccountText">👤 sato.ren.29@gmail.com</span>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mainTabBar" class="main-tab-bar" aria-label="メインタブ"></nav>
+  </header>
+
+  <!-- Desktop Main Stage -->
+  <main id="desktopStage" class="page-container" tabindex="-1"></main>
+
+  <!-- Native iPhone Full-Screen App Stage (renders inside bezel on PC preview, full-bleed native on real iPhone!) -->
+  <section id="mobileStage" class="mobile-stage" aria-label="iPhoneアプリ画面">
+    <div class="iphone-bezel">
+      <div class="iphone-screen">
+        <div class="ios-statusbar">
+          <span id="iosClock" class="mono">09:41</span>
+          <div class="ios-island" aria-hidden="true"></div>
+          <span>5G 100%</span>
+        </div>
+
+        <div id="iosPushBanner" class="ios-push-banner" role="status">
+          <div style="width:36px;height:36px;border-radius:10px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:900;font-size:12px;flex-shrink:0;">29卒</div>
+          <div style="flex:1;min-width:0;">
+            <div class="flex items-center justify-between gap-2">
+              <strong id="iosPushTitle" style="font-size:13px;">【締切間近】キャリパス29</strong>
+              <span style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap;flex-shrink:0;">たった今</span>
+            </div>
+            <div id="iosPushBody" style="font-size:12.5px;color:var(--ink-body);margin-top:2px;line-height:1.4;"></div>
+          </div>
+        </div>
+
+        <!-- Mobile Native Top Bar (respects iPhone Safe Area top on real device) -->
+        <div class="mobile-topbar">
+          <div style="min-width:0;flex:1;">
+            <div id="mobileTitle" style="font-size:19px;font-weight:900;line-height:1.2;" class="truncate">👆 提出スワイプ</div>
+            <div id="mobileSub" style="font-size:12px;color:var(--ink-muted);font-weight:700;" class="truncate">右スワイプで提出済 → 企業フォルダ反映</div>
+          </div>
+          <div class="flex items-center gap-2" style="flex-shrink:0;">
+            <button id="btnMobileDecision" class="btn btn-amber btn-sm" type="button" style="padding:7px 11px;">＋決定</button>
+            <button id="btnMobileProfile" class="btn btn-white btn-sm" type="button" style="padding:7px 10px;" aria-label="設定・GitHub更新">⚙️</button>
+          </div>
+        </div>
+
+        <!-- Mobile OTA Update Bar inside iPhone screen -->
+        <div id="mobileUpdateNotice" class="hidden" style="background:var(--blue-soft);border-bottom:1.5px solid var(--blue-border);padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:800;color:var(--blue-dark);flex-shrink:0;"></div>
+
+        <div id="mobileBody" class="mobile-body"></div>
+        <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="iPhoneメインタブ"></nav>
+      </div>
+    </div>
+
+    <aside class="mobile-companion" style="width:360px;max-width:100%;display:flex;flex-direction:column;gap:14px;">
+      <div class="card card-pad">
+        <h2 style="margin:0 0 8px;font-size:18px;font-weight:900;">📱 iPhoneアプリ ＆ GitHub自動更新</h2>
+        <p style="margin:0 0 14px;font-size:14px;color:var(--ink-body);">
+          実際のiPhoneで開くとこの画面がフルスクリーンで動作します。GitHubの<code>main</code>を更新するたびに、iPhone側も自動で最新版へアップデートされます。
+        </p>
+        <div class="flex-col gap-2">
+          <button id="btnSimulateIosPush" class="btn btn-red w-full" type="button">🔔 iPhoneプッシュ通知テスト</button>
+          <button id="btnCheckUpdateCompanion" class="btn btn-green w-full" type="button">🔄 GitHub最新版をチェック</button>
+          <button id="btnExportIcsMobile" class="btn btn-amber w-full" type="button">📅 全予定 .ics 書き出し</button>
+          <button id="btnReturnPCMobile" class="btn btn-blue w-full" type="button">💻 PCの大きい画面へ戻る</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Clean Light Bottom Sakurai Help Bar (Desktop) -->
+  <footer class="sakurai-help-bar">
+    <div class="flex items-center gap-2 truncate">
+      <span class="badge badge-blue" style="padding:2px 9px;font-size:12px;">ガイド</span>
+      <span id="sakuraiHelpText" class="truncate">企業フォルダで夏インターン・説明会の締切を網羅 →「👆 提出スワイプ」で右スワイプすると自動でフォルダに反映されます。</span>
+    </div>
+    <div class="desktop-only" style="font-size:12.5px;color:var(--ink-muted);white-space:nowrap;">
+      <span id="footerBuildVer" class="mono"></span> ・ スワイプ：<kbd style="background:var(--bg-soft);padding:2px 7px;border-radius:6px;font-weight:800;">←</kbd> 未提出 / <kbd style="background:var(--bg-soft);padding:2px 7px;border-radius:6px;font-weight:800;">→</kbd> 提出済
+    </div>
+  </footer>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Modal Container -->
+  <div id="modalRoot" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

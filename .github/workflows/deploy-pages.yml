@@ -1,0 +1,66 @@
+name: Deploy キャリパス29 iPhone PWA to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build_and_deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stamp live version for automatic iPhone PWA updates
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_DATE="$(TZ=Asia/Tokyo date +'%Y.%m.%d-%H%M')"
+          BUILD_ISO="$(TZ=Asia/Tokyo date --iso-8601=seconds)"
+          BUILD_VER="v${BUILD_DATE}-${SHORT_SHA}"
+          COMMIT_MSG="$(git log -1 --pretty=%s | head -c 120)"
+
+          mkdir -p _site
+          cp -r index.html styles.css app.js manifest.webmanifest sw.js .nojekyll icons _site/
+
+          # Stamp unique cache name into sw.js so iOS Safari immediately detects updates
+          sed -i "s/__BUILD_VERSION__/${BUILD_VER}/g" _site/sw.js
+
+          # Generate version.json for in-app GitHub OTA auto-update detection
+          python3 - <<PYEOF
+          import json
+          data = {
+              "version": "${BUILD_VER}",
+              "commit": "${SHORT_SHA}",
+              "updatedAt": "${BUILD_ISO}",
+              "message": """${COMMIT_MSG}"""
+          }
+          with open("_site/version.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PYEOF
+
+          echo "Stamped build version: ${BUILD_VER}"
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

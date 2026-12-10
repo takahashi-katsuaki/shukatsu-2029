@@ -1,0 +1,45 @@
+{
+  "id": "./",
+  "name": "キャリパス29 - 29卒 企業フォルダ・締切スワイプ管理",
+  "short_name": "キャリパス29",
+  "description": "志望企業フォルダで夏インターン・説明会の締切を網羅し、Tinder式スワイプで提出管理・Googleカレンダー同期する2029年卒向けiPhoneアプリ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "ja",
+  "categories": ["productivity", "education"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "提出スワイプチェック",
+      "short_name": "スワイプ",
+      "url": "./#swipe"
+    },
+    {
+      "name": "企業フォルダ一覧",
+      "short_name": "フォルダ",
+      "url": "./#folders"
+    },
+    {
+      "name": "直近の締切一覧",
+      "short_name": "直近締切",
+      "url": "./#deadlines"
+    }
+  ]
+}
