@@ -30,7 +30,6 @@ jobs:
           BUILD_DATE="$(TZ=Asia/Tokyo date +'%Y.%m.%d-%H%M')"
           BUILD_ISO="$(TZ=Asia/Tokyo date --iso-8601=seconds)"
           BUILD_VER="v${BUILD_DATE}-${SHORT_SHA}"
-          COMMIT_MSG="$(git log -1 --pretty=%s | head -c 120)"
 
           mkdir -p _site
           cp -r index.html styles.css app.js manifest.webmanifest sw.js .nojekyll icons _site/
@@ -38,14 +37,15 @@ jobs:
           # Stamp unique cache name into sw.js so iOS Safari immediately detects updates
           sed -i "s/__BUILD_VERSION__/${BUILD_VER}/g" _site/sw.js
 
-          # Generate version.json for in-app GitHub OTA auto-update detection
-          python3 - <<PYEOF
-          import json
+          # Generate UTF-8 safe version.json for in-app GitHub OTA auto-update detection
+          BUILD_VER="${BUILD_VER}" SHORT_SHA="${SHORT_SHA}" BUILD_ISO="${BUILD_ISO}" python3 - <<'PYEOF'
+          import json, os, subprocess
+          msg = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()[:120]
           data = {
-              "version": "${BUILD_VER}",
-              "commit": "${SHORT_SHA}",
-              "updatedAt": "${BUILD_ISO}",
-              "message": """${COMMIT_MSG}"""
+              "version": os.environ["BUILD_VER"],
+              "commit": os.environ["SHORT_SHA"],
+              "updatedAt": os.environ["BUILD_ISO"],
+              "message": msg,
           }
           with open("_site/version.json", "w", encoding="utf-8") as f:
               json.dump(data, f, ensure_ascii=False, indent=2)
