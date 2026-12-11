@@ -32,7 +32,7 @@ jobs:
           BUILD_VER="v${BUILD_DATE}-${SHORT_SHA}"
 
           mkdir -p _site
-          cp -r index.html styles.css app.js manifest.webmanifest sw.js .nojekyll icons _site/
+          cp -r index.html styles.css pet.js sync.js app.js manifest.webmanifest sw.js .nojekyll icons _site/
 
           # Stamp unique cache name into sw.js so iOS Safari immediately detects updates
           sed -i "s/__BUILD_VERSION__/${BUILD_VER}/g" _site/sw.js

@@ -3,6 +3,8 @@ const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './pet.js',
+  './sync.js',
   './app.js',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',

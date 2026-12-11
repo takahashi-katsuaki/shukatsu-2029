@@ -1,123 +1,155 @@
-/* =========================================================
-   キャリパス29 — 企業フォルダ × 直近締切 × Tinder式スワイプ提出チェック
-   白ベース × 大文字・視覚重視 UI（桜井政博UI原則 J-1〜J-8）
-   ========================================================= */
-
-(function () {
+(() => {
   'use strict';
 
-  const STORAGE_KEY = 'careerpath29_white_swipe_v3';
-  let gcalAccessToken = null;
+  const STORAGE_KEY = 'careerpath29_sakurai_v4';
+  const LEGACY_KEY = 'careerpath29_white_swipe_v3';
+  const VERSION_KEY = 'careerpath29_installed_version';
+
   let audioCtx = null;
-  let iosBannerTimer = null;
+  let swReg = null;
+  let currentBuildInfo = null;
+  let pendingUpdateInfo = null;
+  let activeDragCleanups = [];
+  let petJustHappy = false;
+  let petPopText = '';
 
-  function offsetISO(hoursFromNow, fixedH = null, fixedM = 0) {
+  const TABS = [
+    {
+      id: 'folders',
+      label: 'フォルダ',
+      pcLabel: '企業フォルダ',
+      icon: '📂',
+      color: '#1565d8',
+      help: '志望する会社ごとの箱を開いて、夏インターンや説明会の締切をまとめて見ます'
+    },
+    {
+      id: 'swipe',
+      label: '締切スワイプ',
+      pcLabel: '締切＆スワイプ',
+      icon: '🔥',
+      color: '#e11d48',
+      help: '全企業の近い締切を上から見たり、カードを右に動かして提出済にできます'
+    },
+    {
+      id: 'pet',
+      label: 'キャリっち',
+      pcLabel: 'キャリっち育成',
+      icon: '🥚',
+      color: '#ea580c',
+      isCenter: true,
+      help: 'ES提出や締切を守るたびに成長・進化する相棒のお部屋です'
+    },
+    {
+      id: 'es',
+      label: 'ES・メモ',
+      pcLabel: 'ES・メモ',
+      icon: '✍️',
+      color: '#059669',
+      help: '文字数を数えながらエントリーシートの下書きや提出管理ができます'
+    },
+    {
+      id: 'sync',
+      label: '同期・予定',
+      pcLabel: '同期・予定',
+      icon: '☁️',
+      color: '#4f46e5',
+      help: 'GmailログインでPCとiPhoneのデータをそろえ、カレンダー連携もできます'
+    }
+  ];
+
+  // ---------- Date Helpers ----------
+  function offsetISO(hoursFromNow, fixedHour = null, fixedMin = 0) {
     const d = new Date(Date.now() + hoursFromNow * 3600 * 1000);
-    if (fixedH !== null) d.setHours(fixedH, fixedM, 0, 0);
-    return d.toISOString();
+    if (fixedHour !== null) d.setHours(fixedHour, fixedMin, 0, 0);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function addHoursISO(iso, hours) {
-    return new Date(new Date(iso).getTime() + hours * 3600 * 1000).toISOString();
+  function addHoursISO(iso, hours = 1) {
+    const d = new Date(iso);
+    d.setTime(d.getTime() + hours * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  // ---------- Seed State ----------
   function createSeedState() {
-    const t1 = offsetISO(18);
-    const t2 = offsetISO(34, 17, 0);
-    const t3 = offsetISO(56, 23, 59);
-    const t4 = offsetISO(86, 14, 0);
-    const t5 = offsetISO(114, 12, 0);
-    const t6 = offsetISO(156, 23, 59);
-    const t7 = offsetISO(220, 18, 0);
+    const t1 = offsetISO(19);
+    const t2 = offsetISO(44, 17, 0);
+    const t3 = offsetISO(68, 23, 59);
+    const t4 = offsetISO(96, 14, 0);
+    const t5 = offsetISO(140, 12, 0);
+    const t6 = offsetISO(210, 17, 0);
 
     return {
       auth: {
-        loggedIn: true,
-        email: 'sato.ren.29@gmail.com'
+        loggedIn: false,
+        email: '',
+        name: '29卒 ユーザー',
+        picture: '',
+        lastCloudSyncAt: null
+      },
+      sync: {
+        updatedAt: new Date().toISOString()
       },
       gcal: {
         autoSync: true,
-        clientId: '',
-        connectedLive: false,
-        logs: [
-          { id: 'log_1', time: new Date(Date.now() - 600000).toISOString(), action: '期限記入', summary: '[夏インターンES] 株式会社メルカリ 29卒 サマーインターン本応募ES締切' },
-          { id: 'log_2', time: new Date(Date.now() - 1800000).toISOString(), action: '決定反映', summary: '[Web面談（決定）] 株式会社メルカリ 現場エンジニア カジュアルWeb面談' }
-        ]
+        syncedCount: 2,
+        lastSyncAt: null
       },
       profile: {
-        lastName: '佐藤',
-        firstName: '蓮',
-        lastNameKana: 'サトウ',
-        firstNameKana: 'レン',
-        university: '慶應義塾大学',
-        faculty: '理工学部 情報工学科',
-        graduationYear: '2029年3月卒業予定',
-        phone: '090-1234-5678',
-        postalCode: '223-8522',
-        address: '神奈川県横浜市港北区日吉3-14-1',
-        careerAxis: '①技術で生活者の課題を直接解決できる環境 ②若手からの裁量 ③チームで挑む文化',
-        gakuchikaTemplate:
-          '大学2年次に所属サークルで、学内イベントの参加率低迷を解決するため3名で通知連携型スケジュールアプリを開発しました。15名の学生へのヒアリングから「初回登録の手間」がボトルネックと特定し、Googleカレンダー同期と1タップ登録へUIを刷新した結果、利用者420名・週次継続率78%を達成しました。',
-        selfPrTemplate:
-          '私の強みは課題を構造化し周囲を巻き込んで検証を回し切る推進力です。ゼミのデータ分析プロジェクトでタスクを週単位に細分化し毎週末の15分振り返りを定着させた結果、期限1週間前に完了し学内発表会で優秀賞を受賞しました。'
+        fullName: '',
+        university: '',
+        faculty: '',
+        gradYear: '2029年卒',
+        targetIndustries: 'IT・Web / コンサル / メーカー'
       },
       reminderSettings: {
-        before3Days: true,
-        before1Day: true,
-        before3Hours: true,
-        before30Mins: true,
-        seEnabled: true
+        before24h: true,
+        before3h: true,
+        seEnabled: true,
+        fontLarge: false
       },
       companies: [
         {
           id: 'cmp_mercari',
           name: '株式会社メルカリ',
           industry: 'IT・Web',
-          rank: 'S',
+          priority: 'S',
           stage: '夏インターン応募中',
           mypageId: 'MC29-88412',
-          mypageUrl: 'https://careers.mercari.com/',
-          memo: '【29卒 夏インターン調査メモ】\n・Software Engineerコース：ES（400字×2）＋GitHub提出。\n・カジュアルWeb面談も決定済み。逆質問はAI開発ツールの導入状況。'
+          url: 'https://careers.mercari.com/students/',
+          memo: 'Software Engineerコース：ES（400字×2）＋GitHub提出。カジュアル面談あり。'
         },
         {
           id: 'cmp_nri',
           name: '野村総合研究所（NRI）',
           industry: 'SIer・コンサル',
-          rank: 'S',
-          stage: '説明会＆夏インターン',
-          mypageId: 'NRI29-30195',
-          mypageUrl: 'https://www.nri.com/jp/career/',
-          memo: '【29卒 夏インターン・説明会メモ】\n・仕事理解セミナー参加後に5days夏インターンへ本エントリー。\n・参加者限定の早期選考ルートあり。'
+          priority: 'S',
+          stage: '説明会予約済',
+          mypageId: 'NRI29-40291',
+          url: 'https://www.nri.com/jp/career/',
+          memo: '5days夏インターンは参加が本選考直結ルート。説明会での質問をメモする。'
         },
         {
           id: 'cmp_sony',
           name: 'ソニーグループ株式会社',
-          industry: 'メーカー・電機',
-          rank: 'A',
-          stage: 'インターン準備',
-          mypageId: 'SNY29-55021',
-          mypageUrl: 'https://www.sony.com/ja/SonyInfo/Jobs/',
-          memo: '【職場密着夏インターン（2週間）】\n・AI・クラウド領域のコース別応募。昼12:00締切に要注意！'
+          industry: 'メーカー・AI',
+          priority: 'A',
+          stage: '企業研究・ES準備',
+          mypageId: 'SN29-11904',
+          url: 'https://www.sony.com/ja/SonyInfo/Jobs/',
+          memo: '職場密着インターン（AI・クラウド）は正午12:00締切なので前日提出！'
         },
         {
           id: 'cmp_accenture',
           name: 'アクセンチュア株式会社',
-          industry: 'コンサルティング',
-          rank: 'A',
-          stage: 'Webテスト待ち',
-          mypageId: 'ACN29-77409',
-          mypageUrl: 'https://www.accenture.com/jp-ja/careers',
-          memo: '【デジタルコンサルタント・夏インターン】\n・ESは提出済み！残りはオンライン玉手箱の受験のみ。'
-        },
-        {
-          id: 'cmp_recruit',
-          name: '株式会社リクルート',
-          industry: '人材・IT',
-          rank: 'B',
-          stage: '情報収集',
-          mypageId: 'RCR29-19204',
-          mypageUrl: 'https://www.recruit.co.jp/employment/students/',
-          memo: '【29卒 夏インターン「BUG FIX」】\n・まずはオンライン説明会の予約締切をクリアする。'
+          industry: '外資コンサル',
+          priority: 'A',
+          stage: '夏インターン選考中',
+          mypageId: 'AC29-73155',
+          url: 'https://www.accenture.com/jp-ja/careers',
+          memo: '玉手箱の計数対策を毎日20分。Webテスト締切を最優先で突破する。'
         }
       ],
       events: [
@@ -128,72 +160,75 @@
           title: '29卒 夏インターン（Software Engineer）ES提出締切',
           dateTime: t1,
           endDateTime: addHoursISO(t1, 1),
-          location: 'メルカリ採用マイページ提出',
-          url: 'https://careers.mercari.com/',
+          location: 'メルカリ採用マイページ',
+          url: 'https://careers.mercari.com/students/',
           done: false,
           submittedAt: null,
           submittedVia: null,
           confirmed: false,
           esId: 'es_mercari_summer',
           gcalSynced: true,
-          note: '設問2つ（400字×2）＋GitHub URLの貼り忘れ注意'
+          note: '400字×2設問。最終チェック後に提出する'
         },
         {
           id: 'evt_2',
           companyId: 'cmp_nri',
           type: '説明会締切',
-          title: '29卒 仕事理解・夏インターン解説セミナー 参加予約締切',
+          title: '29卒 仕事理解・夏インターン解説セミナー 予約締切',
           dateTime: t2,
-          endDateTime: addHoursISO(t2, 1.5),
-          location: 'Zoomウェビナー（カメラOFF・私服OK）',
-          url: 'https://zoom.us/',
+          endDateTime: addHoursISO(t2, 1),
+          location: 'Zoomウェビナー',
+          url: 'https://www.nri.com/jp/career/',
           done: false,
           submittedAt: null,
           submittedVia: null,
           confirmed: false,
+          esId: '',
           gcalSynced: true,
-          note: '満席になる前にマイページから予約完了させる'
+          note: '質疑応答で実務の進め方を聞く'
         },
         {
           id: 'evt_3',
           companyId: 'cmp_accenture',
           type: 'Webテスト締切',
-          title: '夏インターン選考 オンライン適性検査（玉手箱）締切',
+          title: 'デジタルコンサル 夏インターン 玉手箱テスト締切',
           dateTime: t3,
           endDateTime: addHoursISO(t3, 1),
-          location: '自宅PC受験（約60分）',
+          location: 'オンライン受検（約60分）',
           url: 'https://www.accenture.com/jp-ja/careers',
           done: false,
           submittedAt: null,
           submittedVia: null,
           confirmed: false,
+          esId: '',
           gcalSynced: true,
-          note: '計数・言語の練習を1周してから受験する'
+          note: '電卓・メモ用紙を準備して受検'
         },
         {
           id: 'evt_4',
           companyId: 'cmp_mercari',
           type: 'Web面談（決定）',
-          title: '現場エンジニア カジュアルWeb面談（1on1）',
+          title: '【決定】現場エンジニア カジュアルWeb面談',
           dateTime: t4,
           endDateTime: addHoursISO(t4, 1),
-          location: 'Google Meet（招待URL発行済）',
-          url: 'https://meet.google.com/',
+          location: 'Google Meet（マイページ記載）',
+          url: 'https://careers.mercari.com/students/',
           done: false,
           submittedAt: null,
           submittedVia: null,
           confirmed: true,
+          esId: '',
           gcalSynced: true,
-          note: 'ポートフォリオ共有＋逆質問3つ準備'
+          note: '逆質問3つをメモ済み'
         },
         {
           id: 'evt_5',
           companyId: 'cmp_sony',
           type: '夏インターン締切',
-          title: '職場密着インターンシップ（AI領域）一次エントリー締切',
+          title: '職場密着インターン（AI領域）一次エントリー締切',
           dateTime: t5,
           endDateTime: addHoursISO(t5, 1),
-          location: 'ソニー採用マイページ（正午12:00締切）',
+          location: 'ソニー採用マイページ（正午締切）',
           url: 'https://www.sony.com/ja/SonyInfo/Jobs/',
           done: false,
           submittedAt: null,
@@ -201,7 +236,7 @@
           confirmed: false,
           esId: 'es_sony_intern',
           gcalSynced: true,
-          note: '昼12時締切！前日夜までに必ず提出する'
+          note: '昼12:00締切なので前日夜に提出！'
         },
         {
           id: 'evt_6',
@@ -210,33 +245,16 @@
           title: 'ITソリューション 5days夏インターン 本応募ES締切',
           dateTime: t6,
           endDateTime: addHoursISO(t6, 1),
-          location: 'NRIマイページ提出',
+          location: 'NRIマイページ',
           url: 'https://www.nri.com/jp/career/',
           done: false,
           submittedAt: null,
           submittedVia: null,
           confirmed: false,
-          esId: 'es_nri_5days',
+          esId: '',
           gcalSynced: true,
-          note: '説明会で聞いた内容を志望動機へ反映する'
+          note: '説明会メモを志望動機に活かす'
         },
-        {
-          id: 'evt_7',
-          companyId: 'cmp_recruit',
-          type: '説明会締切',
-          title: '夏インターン「BUG FIX」事前説明会 申込締切',
-          dateTime: t7,
-          endDateTime: addHoursISO(t7, 1),
-          location: 'オンライン（YouTube Live）',
-          url: 'https://www.recruit.co.jp/employment/students/',
-          done: false,
-          submittedAt: null,
-          submittedVia: null,
-          confirmed: false,
-          gcalSynced: true,
-          note: 'コース比較メモを取る'
-        },
-        // Already submitted sample items so folder progress bars are immediately visible!
         {
           id: 'evt_done_1',
           companyId: 'cmp_mercari',
@@ -251,13 +269,13 @@
           submittedVia: 'swipe',
           confirmed: false,
           gcalSynced: true,
-          note: '参加完了・メモ記録済'
+          note: '参加完了'
         },
         {
           id: 'evt_done_2',
           companyId: 'cmp_accenture',
           type: '夏インターンES',
-          title: 'デジタルコンサル 夏インターン プレエントリー＆ES提出',
+          title: 'デジタルコンサル 夏インターン プレエントリー',
           dateTime: offsetISO(-24, 23, 59),
           endDateTime: offsetISO(-23, 0, 59),
           location: 'アクセンチュアマイページ',
@@ -267,7 +285,7 @@
           submittedVia: 'swipe',
           confirmed: false,
           gcalSynced: true,
-          note: '提出完了！次はWebテスト'
+          note: '提出済み'
         }
       ],
       esList: [
@@ -276,70 +294,57 @@
           companyId: 'cmp_mercari',
           title: '29卒 夏インターン（Software Engineer）ES',
           status: '下書き',
+          rewardedSubmit: false,
           deadline: t1,
-          memo: '定量成果（継続率30%→78%）を結論直後に置く。',
+          memo: '結論ファーストで定量成果（継続率30%→78%）を書く。',
           questions: [
             {
-              id: 'q_m1',
-              prompt: 'これまでの開発・研究で最も力を入れた取り組みと工夫点を教えてください。',
+              id: 'q1',
+              prompt: '学生時代に力を入れた技術的な取り組みを教えてください。',
               limit: 400,
-              answer:
-                '大学2年次に所属サークルで、学内イベントの参加率低迷を解決するため3名で通知連携型スケジュールアプリを開発しました。当初は機能過多で週次継続率が30%に留まっていましたが、学生15名へのヒアリングから「初回登録の手間」が最大の課題と特定。Googleカレンダー同期と1タップ登録へUIを刷新した結果、利用者420名・継続率78%を達成しました。'
+              answer: '大学のゼミで学習計画アプリを個人開発し、仲間30名の継続率を30%から78%へ改善しました。当初は入力の手間が原因で3日坊主になる課題があったため、1タップで完了報告できるスワイプUIと締切リマインドを実装し、毎日の利用習慣を定着させました。'
             },
             {
-              id: 'q_m2',
+              id: 'q2',
               prompt: 'メルカリの夏インターンで挑戦したいことを教えてください。',
               limit: 400,
-              answer:
-                '大規模トラフィックを支えるプロダクト開発の現場で、ユーザー価値に直結する改善を企画から実装・検証まで一気通貫で挑戦したいです。特にAIを活用した出品体験の摩擦削減に強い関心があります。'
+              answer: '大規模トラフィックを支えるマイクロサービスの設計と改善サイクルを現場エンジニアの方々と実践したいです。'
             }
           ]
         },
         {
           id: 'es_sony_intern',
           companyId: 'cmp_sony',
-          title: '職場密着インターンシップ（AI・クラウド領域）ES',
-          status: '添削中',
+          title: '職場密着インターン（AI領域）ES',
+          status: '編集中',
+          rewardedSubmit: false,
           deadline: t5,
-          memo: '正午12時締切に注意！',
+          memo: '研究テーマと実プロダクトの接点を具体化する。',
           questions: [
             {
-              id: 'q_s1',
-              prompt: '大学での学びや興味のある技術分野について記述してください。',
-              limit: 500,
-              answer:
-                '情報工学科にてヒューマンコンピュータインタラクションと機械学習を学んでいます。行動ログからユーザーのつまずきを推定し適切なタイミングでリマインドを提示する設計に関心があります。'
+              id: 'q3',
+              prompt: '現在取り組んでいる研究や開発テーマについて教えてください。',
+              limit: 400,
+              answer: '人間の行動データから最適な通知タイミングを推定し、タスクのやり忘れを防ぐインタラクション設計を研究しています。'
             }
-          ]
-        },
-        {
-          id: 'es_nri_5days',
-          companyId: 'cmp_nri',
-          title: '5days夏インターン（ITソリューション）ES',
-          status: '未着手',
-          deadline: t6,
-          memo: '説明会参加後に志望動機をブラッシュアップ。',
-          questions: [
-            { id: 'q_n1', prompt: '学生時代に周囲と協力して成し遂げた経験を教えてください。', limit: 400, answer: '' }
           ]
         }
       ],
+      pet: window.CareerPet.createDefaultPet(),
       swipeSession: {
         skippedIds: [],
-        history: [], // [{ eventId, action: 'submitted' | 'skipped', prevDone, time }]
-        recentReflected: [] // [{ eventId, companyId, companyName, title, time }]
+        history: [],
+        recentReflected: []
       },
       ui: {
         deviceMode: window.innerWidth <= 768 ? 'mobile' : 'pc',
-        activeTab: 'folders', // 'folders' | 'deadlines' | 'swipe' | 'es' | 'calendar'
-        mobileTab: 'swipe', // 'swipe' | 'folders' | 'deadlines' | 'calendar'
-        openFolderId: null, // null = folder grid, string = opened folder detail
+        activeTab: 'pet', // Default opens on center Tamagotchi OR user switches freely!
+        swipeSubMode: 'swipe', // 'swipe' | 'list'
+        petSubTab: 'missions', // 'missions' | 'shop' | 'dex' | 'log'
+        openFolderId: null,
         folderSearch: '',
-        folderRankFilter: 'ALL',
-        deadlineShowDone: false,
-        deadlineTypeFilter: 'ALL',
+        deadlineFilter: 'ALL',
         selectedEsId: 'es_mercari_summer',
-        esSubTab: 'questions',
         calYear: new Date().getFullYear(),
         calMonth: new Date().getMonth()
       }
@@ -347,35 +352,78 @@
   }
 
   function loadState() {
+    const seed = createSeedState();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return createSeedState();
+      let raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) raw = localStorage.getItem(LEGACY_KEY);
+      if (!raw) return seed;
       const parsed = JSON.parse(raw);
-      const seed = createSeedState();
-      return {
+      const merged = {
         ...seed,
         ...parsed,
         auth: { ...seed.auth, ...(parsed.auth || {}) },
+        sync: { ...seed.sync, ...(parsed.sync || {}) },
         gcal: { ...seed.gcal, ...(parsed.gcal || {}) },
         profile: { ...seed.profile, ...(parsed.profile || {}) },
         reminderSettings: { ...seed.reminderSettings, ...(parsed.reminderSettings || {}) },
+        pet: { ...seed.pet, ...(parsed.pet || {}) },
         swipeSession: { ...seed.swipeSession, ...(parsed.swipeSession || {}) },
         ui: { ...seed.ui, ...(parsed.ui || {}) }
       };
+      // Map legacy tab names cleanly
+      const validTabs = ['folders', 'swipe', 'pet', 'es', 'sync'];
+      if (merged.ui.activeTab === 'deadlines') {
+        merged.ui.activeTab = 'swipe';
+        merged.ui.swipeSubMode = 'list';
+      } else if (merged.ui.activeTab === 'calendar') {
+        merged.ui.activeTab = 'sync';
+      } else if (!validTabs.includes(merged.ui.activeTab)) {
+        merged.ui.activeTab = 'pet';
+      }
+      // Always honor actual phone screen width on boot
+      if (window.innerWidth <= 768) {
+        merged.ui.deviceMode = 'mobile';
+      }
+      return merged;
     } catch {
-      return createSeedState();
+      return seed;
     }
   }
 
   let state = loadState();
 
-  function saveState() {
+  function saveState(opts) {
+    const options = opts || {};
+    if (!options.keepTimestamp) {
+      state.sync = state.sync || {};
+      state.sync.updatedAt = new Date().toISOString();
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {}
+    if (!options.skipCloudPush && window.CareerSync && window.CareerSync.isTokenValid()) {
+      window.CareerSync.scheduleAutoPush(() => state, {
+        onStatusChange: () => updateSyncHud()
+      });
+    }
   }
 
-  // ---------- Crisp UI Audio Feedback ----------
+  function applyRemotePayload(remote) {
+    if (!remote || !Array.isArray(remote.companies)) return;
+    state.companies = remote.companies;
+    state.events = Array.isArray(remote.events) ? remote.events : state.events;
+    state.esList = Array.isArray(remote.esList) ? remote.esList : state.esList;
+    if (remote.profile) state.profile = { ...state.profile, ...remote.profile };
+    if (remote.reminderSettings) state.reminderSettings = { ...state.reminderSettings, ...remote.reminderSettings };
+    if (remote.gcal) state.gcal = { ...state.gcal, ...remote.gcal };
+    if (remote.pet) state.pet = { ...window.CareerPet.createDefaultPet(), ...remote.pet };
+    state.sync.updatedAt = remote.updatedAt || new Date().toISOString();
+    state.auth.lastCloudSyncAt = new Date().toISOString();
+    saveState({ skipCloudPush: true, keepTimestamp: true });
+    render();
+  }
+
+  // ---------- Crisp Nintendo / Sakurai UI Audio Feedback ----------
   function playUiSound(kind = 'select') {
     if (!state.reminderSettings.seEnabled) return;
     try {
@@ -383,35 +431,37 @@
       if (!Ctx) return;
       if (!audioCtx) audioCtx = new Ctx();
       if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      osc.connect(g);
-      g.connect(audioCtx.destination);
       const now = audioCtx.currentTime;
-      if (kind === 'yes') {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(587.3, now);
-        osc.frequency.exponentialRampToValueAtTime(1174.6, now + 0.09);
-        g.gain.setValueAtTime(0.06, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-        osc.start(now);
-        osc.stop(now + 0.17);
+
+      const beep = (freq, start, dur, type = 'triangle', vol = 0.055) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        g.gain.setValueAtTime(vol, now + start);
+        g.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.01);
+      };
+
+      if (kind === 'evo') {
+        beep(523.25, 0.00, 0.12, 'triangle', 0.07);
+        beep(659.25, 0.11, 0.12, 'triangle', 0.07);
+        beep(783.99, 0.22, 0.12, 'triangle', 0.07);
+        beep(1046.5, 0.34, 0.35, 'triangle', 0.09);
+      } else if (kind === 'yes') {
+        beep(659.25, 0.00, 0.08, 'triangle', 0.065);
+        beep(987.77, 0.07, 0.14, 'triangle', 0.07);
       } else if (kind === 'no') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(340, now);
-        osc.frequency.exponentialRampToValueAtTime(220, now + 0.08);
-        g.gain.setValueAtTime(0.05, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-        osc.start(now);
-        osc.stop(now + 0.1);
+        beep(320, 0.00, 0.08, 'sine', 0.05);
+        beep(220, 0.06, 0.10, 'sine', 0.05);
+      } else if (kind === 'pet') {
+        beep(740, 0.00, 0.06, 'sine', 0.055);
+        beep(988, 0.06, 0.09, 'sine', 0.06);
       } else {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(660, now);
-        osc.frequency.exponentialRampToValueAtTime(840, now + 0.04);
-        g.gain.setValueAtTime(0.035, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-        osc.start(now);
-        osc.stop(now + 0.06);
+        beep(680, 0.00, 0.045, 'triangle', 0.04);
       }
     } catch {}
   }
@@ -426,8 +476,8 @@
       .replace(/'/g, '&#39;');
   }
 
-  function uid(p) {
-    return p + '_' + Math.random().toString(36).slice(2, 9);
+  function uid(prefix = 'id') {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
   function getCompany(id) {
@@ -437,38 +487,44 @@
   function formatDateJP(iso) {
     if (!iso) return '未設定';
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '未設定';
-    const w = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
-    return `${d.getMonth() + 1}/${d.getDate()}(${w}) ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (Number.isNaN(d.getTime())) return iso;
+    const wd = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()}(${wd}) ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatTimeShort(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '-';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function toDtLocal(iso) {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '';
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    const d = iso ? new Date(iso) : new Date(Date.now() + 48 * 3600 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function formatGcalUTC(iso) {
     const d = new Date(iso);
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}T${p(d.getUTCHours())}${p(d.getUTCMinutes())}00Z`;
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
   }
 
-  function getTimeDiffInfo(iso) {
-    const diffMs = new Date(iso).getTime() - Date.now();
-    const absMin = Math.floor(Math.abs(diffMs) / 60000);
-    const h = Math.floor(absMin / 60);
-    const m = absMin % 60;
-    const d = Math.floor(h / 24);
-    const rh = h % 24;
-    if (diffMs < 0) return { level: 'urgent', shortLabel: d > 0 ? `${d}日超過` : `${h}時間超過`, isUrgent: true, isSoon: false };
-    if (h < 48) return { level: 'urgent', shortLabel: h < 1 ? `あと${m}分` : `あと${h}時間${m}分`, isUrgent: true, isSoon: false };
-    if (d < 7) return { level: 'soon', shortLabel: `あと${d}日${rh}時間`, isUrgent: false, isSoon: true };
-    return { level: 'normal', shortLabel: `あと${d}日`, isUrgent: false, isSoon: false };
+  function getTimeDiffInfo(iso, done = false) {
+    if (done) return { label: '提出済 ✅', level: 'done', ms: Infinity, overdue: false };
+    const ms = new Date(iso).getTime() - Date.now();
+    if (ms < 0) return { label: '期限超過！', level: 'urgent', ms, overdue: true };
+    const mins = Math.floor(ms / 60000);
+    const hours = Math.floor(mins / 60);
+    const days = Math.floor(hours / 24);
+    if (hours < 24) return { label: `あと ${hours}時間`, level: 'urgent', ms, overdue: false };
+    if (days <= 3) return { label: `あと ${days}日`, level: 'soon', ms, overdue: false };
+    return { label: `あと ${days}日`, level: 'normal', ms, overdue: false };
   }
 
-  // All deadlines across ALL companies strictly sorted by nearest deadline first!
   function getAllEventsSortedAsc() {
     return [...state.events].sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime));
   }
@@ -477,214 +533,190 @@
     return getAllEventsSortedAsc().filter((e) => !e.done);
   }
 
-  function getUrgentPendingEvents() {
-    return getPendingEventsSortedAsc().filter((e) => getTimeDiffInfo(e.dateTime).isUrgent);
+  function getOverduePendingEvents() {
+    return getPendingEventsSortedAsc().filter((e) => new Date(e.dateTime).getTime() < Date.now());
   }
 
-  // Tinder Swipe Deck: pending events strictly nearest-first, excluding items already swiped-left in current pass
+  function getUrgentPendingEvents() {
+    return getPendingEventsSortedAsc().filter((e) => new Date(e.dateTime).getTime() - Date.now() <= 48 * 3600 * 1000);
+  }
+
   function getSwipeDeck() {
     const skipped = new Set(state.swipeSession.skippedIds || []);
     return getPendingEventsSortedAsc().filter((e) => !skipped.has(e.id));
   }
 
-  function getTypeBadgeClass(type) {
-    if (type.includes('ES') || type.includes('締切')) return 'badge-red';
-    if (type.includes('インターン参加')) return 'badge-green';
-    if (type.includes('面談') || type.includes('面接')) return 'badge-amber';
-    if (type.includes('説明会')) return 'badge-blue';
-    return 'badge-orange';
-  }
-
-  function getTypeColorHex(type) {
-    if (type.includes('ES') || type.includes('締切')) return 'var(--red)';
-    if (type.includes('インターン参加')) return 'var(--green-bright)';
-    if (type.includes('面談') || type.includes('面接')) return 'var(--amber)';
-    if (type.includes('説明会')) return 'var(--blue)';
-    return 'var(--orange)';
-  }
-
-  // ---------- Google Calendar Sync Engine ----------
-  function buildGcalUrl(ev) {
-    const comp = getCompany(ev.companyId);
-    const endIso = ev.endDateTime || addHoursISO(ev.dateTime, 1);
-    const text = `[${ev.type}] ${comp ? comp.name + ' ' : ''}${ev.title}`;
-    const details = [
-      `企業: ${comp ? comp.name : '未設定'}`,
-      ev.note ? `メモ: ${ev.note}` : '',
-      ev.url ? `URL: ${ev.url}` : '',
-      'キャリパス29 自動連携'
-    ]
-      .filter(Boolean)
-      .join('\n');
-    const params = new URLSearchParams({
-      action: 'TEMPLATE',
-      text,
-      dates: `${formatGcalUTC(ev.dateTime)}/${formatGcalUTC(endIso)}`,
-      details,
-      location: ev.location || ''
-    });
-    return `https://calendar.google.com/calendar/render?${params.toString()}`;
-  }
-
-  async function syncEventToGoogleCalendar(ev, actionLabel = '期限記入') {
-    if (!state.gcal.autoSync) return;
-    const comp = getCompany(ev.companyId);
-    const summary = `[${ev.type}] ${comp ? comp.name + ' ' : ''}${ev.title}`;
-    const endIso = ev.endDateTime || addHoursISO(ev.dateTime, 1);
-
-    if (gcalAccessToken && state.gcal.connectedLive) {
-      try {
-        const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${gcalAccessToken}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            summary,
-            location: ev.location || '',
-            description: `${ev.note || ''}${ev.url ? '\n' + ev.url : ''}`,
-            start: { dateTime: new Date(ev.dateTime).toISOString() },
-            end: { dateTime: new Date(endIso).toISOString() },
-            reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 1440 }, { method: 'popup', minutes: 60 }] }
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          ev.gcalSynced = true;
-          ev.gcalHtmlLink = data.htmlLink;
-          state.gcal.logs.unshift({ id: uid('log'), time: new Date().toISOString(), action: 'API記入', summary });
-          saveState();
-          showToast('Googleカレンダーに自動記入しました', summary, 'ok', data.htmlLink);
-          return;
-        }
-      } catch {}
-    }
-
-    ev.gcalSynced = true;
-    state.gcal.logs.unshift({ id: uid('log'), time: new Date().toISOString(), action: actionLabel, summary });
-    state.gcal.logs = state.gcal.logs.slice(0, 20);
-    saveState();
-    showToast('Googleカレンダー自動同期済', summary, 'ok', buildGcalUrl(ev));
-  }
-
-  function connectGoogleCalendarOAuth(clientId) {
-    const trimmed = (clientId || '').trim();
-    if (!trimmed) {
-      showToast('Client ID が未入力です', '未入力でも各予定の「Gカレンダー ↗」や .ics で即座に保存できます。', 'info');
-      return;
-    }
-    state.gcal.clientId = trimmed;
-    saveState();
-    if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-      showToast('Google認証読込中', 'HTTPS環境で再度お試しください。', 'info');
-      return;
-    }
-    try {
-      const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: trimmed,
-        scope: 'https://www.googleapis.com/auth/calendar.events',
-        callback: (resp) => {
-          if (resp && resp.access_token) {
-            gcalAccessToken = resp.access_token;
-            state.gcal.connectedLive = true;
-            state.gcal.autoSync = true;
-            saveState();
-            render();
-            showToast('GoogleカレンダーAPI 接続完了！', '以降の締切・決定予定が自動でGoogleカレンダーに書き込まれます。', 'ok');
-          }
-        }
-      });
-      client.requestAccessToken({ prompt: 'consent' });
-    } catch {
-      showToast('OAuth初期化エラー', 'Client ID設定を確認してください。', 'urgent');
-    }
-  }
-
-  function downloadICS(events, filename = 'careerpath29_schedule.ics') {
-    if (!events.length) {
-      showToast('対象なし', '未完了の予定がありません。', 'info');
-      return;
-    }
-    const eIcs = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, '\\n');
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CareerPath29//JP//EN'];
-    events.forEach((ev) => {
-      const comp = getCompany(ev.companyId);
-      const sum = `[${ev.type}] ${comp ? comp.name + ' ' : ''}${ev.title}`;
-      lines.push(
-        'BEGIN:VEVENT',
-        `UID:${ev.id}@careerpath29`,
-        `DTSTAMP:${formatGcalUTC(new Date().toISOString())}`,
-        `DTSTART:${formatGcalUTC(ev.dateTime)}`,
-        `DTEND:${formatGcalUTC(ev.endDateTime || addHoursISO(ev.dateTime, 1))}`,
-        `SUMMARY:${eIcs(sum)}`,
-        `LOCATION:${eIcs(ev.location || '')}`,
-        `DESCRIPTION:${eIcs(ev.note || '')}`,
-        'BEGIN:VALARM', 'TRIGGER:-PT24H', 'ACTION:DISPLAY', `DESCRIPTION:${eIcs('【明日】' + sum)}`, 'END:VALARM',
-        'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', `DESCRIPTION:${eIcs('【1時間前】' + sum)}`, 'END:VALARM',
-        'END:VEVENT'
-      );
-    });
-    lines.push('END:VCALENDAR');
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-    const u = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = u;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(u);
-    showToast('カレンダー(.ics)を書き出しました', `${events.length}件（前日・1時間前アラーム付）を保存しました。`, 'ok');
-  }
-
-  // ---------- Toast & Push ----------
-  function showToast(title, body, variant = 'ok', linkUrl = '', actionBtn = null) {
+  // ---------- Toasts & Evolution Fanfare ----------
+  function showToast(title, body, variant = 'ok') {
     const stack = document.getElementById('toastStack');
     if (!stack) return;
     const el = document.createElement('div');
     el.className = `toast ${variant}`;
+    const icon = variant === 'urgent' ? '🚨' : variant === 'gold' ? '🥚' : variant === 'info' ? '☁️' : '✅';
     el.innerHTML = `
+      <div style="font-size:20px;line-height:1.1;">${icon}</div>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:15px;font-weight:900;color:var(--ink-strong);">${esc(title)}</div>
-        <div style="font-size:13.5px;color:var(--ink-body);margin-top:3px;line-height:1.45;">${esc(body)}</div>
-        ${linkUrl ? `<a href="${esc(linkUrl)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:800;">📅 Googleカレンダーで開く ↗</a>` : ''}
-        ${actionBtn ? `<button type="button" class="btn btn-blue btn-sm" style="margin-top:8px;" data-action="${esc(actionBtn.action)}" data-id="${esc(actionBtn.id)}">${esc(actionBtn.label)}</button>` : ''}
+        <div style="font-size:15px;font-weight:900;color:var(--ink-black);">${esc(title)}</div>
+        <div style="font-size:13.5px;color:var(--ink-body);margin-top:2px;line-height:1.45;">${esc(body)}</div>
       </div>
-      <button type="button" aria-label="閉じる" style="border:none;background:transparent;font-size:18px;color:var(--ink-muted);padding:0 4px;">×</button>
     `;
-    el.querySelector('button[aria-label="閉じる"]').addEventListener('click', () => el.remove());
     stack.appendChild(el);
     setTimeout(() => {
-      if (el.parentNode) el.remove();
-    }, 5800);
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 3600);
   }
 
-  function triggerPushDemo(targetEv = null) {
-    const ev = targetEv || getUrgentPendingEvents()[0] || getPendingEventsSortedAsc()[0];
-    const comp = ev ? getCompany(ev.companyId) : null;
-    const info = ev ? getTimeDiffInfo(ev.dateTime) : null;
-    const title = ev ? `【${ev.type}・${info.shortLabel}】${comp ? comp.name : ''}` : '【キャリパス29】リマインド通知';
-    const body = ev ? `${ev.title}（${formatDateJP(ev.dateTime)}）。提出チェックを忘れずに！` : '締切が近づくと通知が届きます。';
-
+  function triggerPushDemo() {
+    const urgent = getPendingEventsSortedAsc()[0];
+    const cmp = urgent ? getCompany(urgent.companyId) : null;
+    const title = urgent ? `【${getTimeDiffInfo(urgent.dateTime).label}】${cmp ? cmp.name : '締切リマインド'}` : '【キャリパス29】通知テスト';
+    const body = urgent ? `${urgent.title}（${formatDateJP(urgent.dateTime)}）` : '未提出の締切はゼロです！キャリっちも喜んでいます。';
     const banner = document.getElementById('iosPushBanner');
     if (state.ui.deviceMode === 'mobile' && banner) {
       document.getElementById('iosPushTitle').textContent = title;
       document.getElementById('iosPushBody').textContent = body;
       banner.classList.add('show');
-      clearTimeout(iosBannerTimer);
-      iosBannerTimer = setTimeout(() => banner.classList.remove('show'), 5200);
+      playUiSound('yes');
+      setTimeout(() => banner.classList.remove('show'), 4200);
     } else {
-      showToast(title, body, 'urgent', ev ? buildGcalUrl(ev) : '');
+      showToast(title, body, 'urgent');
+    }
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification(title, { body, icon: './icons/icon-192.png' }); } catch {}
     }
   }
 
-  function copyText(text, label = 'コピーしました') {
+  function openEvolutionFanfare(result) {
+    const root = document.getElementById('evoRoot');
+    if (!root) return;
+    playUiSound('evo');
+    root.classList.remove('hidden');
+    root.innerHTML = `
+      <div class="evo-dialog">
+        <div class="sakurai-kicker" style="background:var(--gold-soft);color:var(--gold-dark);border-color:var(--gold-border);">EVOLUTION!!</div>
+        <h2 class="display-h1" style="margin:10px 0 6px;color:var(--gold-dark);">🎉 キャリっちが進化！</h2>
+        <div style="font-size:15px;font-weight:900;color:var(--ink-body);margin-bottom:14px;">
+          ${esc(result.beforeStage.name)} → <span style="color:var(--gold-dark);font-size:18px;">${esc(result.afterStage.name)}</span>
+        </div>
+        <div style="margin:8px auto 12px;display:grid;place-items:center;">
+          ${window.CareerPet.renderCreatureSvg(result.afterStage.id, { size: 156, accessory: state.pet.equippedAccessory, isHappy: true })}
+        </div>
+        <div class="tag tag-black" style="margin-bottom:10px;">Lv.${result.afterStage.level}・${esc(result.afterStage.title)}</div>
+        <p style="margin:0 0 18px;font-size:14.5px;font-weight:700;color:var(--ink-body);">${esc(result.afterStage.desc)}</p>
+        <div class="flex gap-2 justify-center">
+          <button type="button" class="sbtn sbtn-gold" data-action="evo-goto-pet">🥚 育成ルームで見る</button>
+          <button type="button" class="sbtn sbtn-ghost" data-action="close-evo">スキップして閉じる</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function closeEvolutionFanfare() {
+    const root = document.getElementById('evoRoot');
+    if (root) {
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+  }
+
+  function rewardPet(opts) {
+    const res = window.CareerPet.grantReward(state.pet, opts);
+    petJustHappy = true;
+    petPopText = `+${res.expGain} EXP!`;
+    setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1400);
+    if (res.evolved) {
+      setTimeout(() => openEvolutionFanfare(res), 220);
+    }
+    return res;
+  }
+
+  // ---------- Google Calendar & ICS ----------
+  function buildGcalUrl(ev) {
+    const cmp = getCompany(ev.companyId);
+    const title = `【${ev.type}】${cmp ? cmp.name : ''}｜${ev.title}`;
+    const start = formatGcalUTC(ev.dateTime);
+    const end = formatGcalUTC(ev.endDateTime || addHoursISO(ev.dateTime, 1));
+    const details = `キャリパス29 登録\n企業: ${cmp ? cmp.name : '-'}\nURL: ${ev.url || '-'}\nメモ: ${ev.note || '-'}`;
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: title,
+      dates: `${start}/${end}`,
+      details,
+      location: ev.location || 'オンライン'
+    });
+    if (state.auth.email) params.set('authuser', state.auth.email);
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  }
+
+  async function syncEventToGoogleCalendar(ev, openTabFallback = false) {
+    const cmp = getCompany(ev.companyId);
+    ev.gcalSynced = true;
+    state.gcal.syncedCount = state.events.filter((e) => e.gcalSynced).length;
+    state.gcal.lastSyncAt = new Date().toISOString();
+
+    if (window.CareerSync && window.CareerSync.isTokenValid()) {
+      try {
+        const res = await window.CareerSync.pushEventToGoogleCalendar(ev, cmp ? cmp.name : '就活');
+        if (res.ok) {
+          saveState();
+          showToast('Googleカレンダーに自動記入 ✅', `${cmp ? cmp.name : ''}「${ev.title}」を登録しました`, 'ok');
+          return;
+        }
+      } catch {}
+    }
+    saveState();
+    if (openTabFallback) {
+      window.open(buildGcalUrl(ev), '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  function downloadICS(eventsList) {
+    const items = (eventsList && eventsList.length ? eventsList : getPendingEventsSortedAsc());
+    const escIcs = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CareerPath29//JP', 'CALSCALE:GREGORIAN'];
+    items.forEach((ev) => {
+      const cmp = getCompany(ev.companyId);
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${ev.id}@careerpath29.app`,
+        `DTSTAMP:${formatGcalUTC(new Date().toISOString())}`,
+        `DTSTART:${formatGcalUTC(ev.dateTime)}`,
+        `DTEND:${formatGcalUTC(ev.endDateTime || addHoursISO(ev.dateTime, 1))}`,
+        `SUMMARY:${escIcs(`【${ev.type}】${cmp ? cmp.name : ''}｜${ev.title}`)}`,
+        `DESCRIPTION:${escIcs(ev.note || '')}`,
+        `LOCATION:${escIcs(ev.location || 'オンライン')}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT24H',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:キャリパス29 締切リマインド',
+        'END:VALARM',
+        'END:VEVENT'
+      );
+    });
+    lines.push('END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'careerpath29_schedule.ics';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('カレンダー(.ics)書き出し完了', `${items.length}件を保存しました`, 'ok');
+  }
+
+  function copyText(text, okMsg = 'コピーしました') {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => showToast('コピー完了', label, 'ok'), () => fallbackCopy(text, label));
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('コピー完了', okMsg, 'ok'))
+        .catch(() => fallbackCopy(text, okMsg));
     } else {
-      fallbackCopy(text, label);
+      fallbackCopy(text, okMsg);
     }
   }
 
-  function fallbackCopy(text, label) {
+  function fallbackCopy(text, okMsg) {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.position = 'fixed';
@@ -693,1956 +725,1896 @@
     ta.select();
     try {
       document.execCommand('copy');
-      showToast('コピー完了', label, 'ok');
-    } catch {}
-    document.body.removeChild(ta);
+      showToast('コピー完了', okMsg, 'ok');
+    } catch {
+      showToast('コピー失敗', '手動でコピーしてください', 'urgent');
+    }
+    ta.remove();
   }
 
-  // ---------- CORE SWIPE SUBMISSION ACTION (Reflects straight into Company Folder!) ----------
-  function commitSwipeDecision(eventId, decision) {
-    const ev = state.events.find((x) => x.id === eventId);
-    if (!ev) return;
-    const comp = getCompany(ev.companyId);
+  // ---------- Gmail Login & PC <-> iPhone Cloud Sync ----------
+  async function handleGoogleLoginFlow(customClientId) {
+    const cid = (customClientId || window.CareerSync.getClientId()).trim();
+    if (!cid) {
+      openGmailLoginModal();
+      return;
+    }
+    try {
+      const profile = await window.CareerSync.requestGoogleLogin({
+        clientId: cid,
+        hintEmail: state.auth.email || undefined
+      });
+      state.auth.loggedIn = true;
+      if (profile.email) state.auth.email = profile.email;
+      if (profile.name) state.auth.name = profile.name;
+      if (profile.picture) state.auth.picture = profile.picture;
+      saveState({ skipCloudPush: true, keepTimestamp: true });
+      showToast('Googleログイン完了！', `${state.auth.email || 'Googleアカウント'}でPC⇔iPhone同期を開始します…`, 'info');
+      await runCloudSync('auto', true);
+      closeModal();
+      render();
+    } catch (err) {
+      const msg = err && err.message ? err.message : '';
+      if (msg === 'GIS_NOT_LOADED') {
+        showToast('Google認証スクリプト読込中', 'オンライン接続を確認して数秒後にもう一度押してください。', 'urgent');
+      } else if (msg === 'LOGIN_CANCELLED' || msg === 'popup_closed_by_user') {
+        showToast('ログインをキャンセルしました', 'いつでも右上の「Gmail同期」からログインできます。', 'info');
+      } else {
+        showToast('Googleログインできませんでした', `Client IDまたは承認済み生成元 (${location.origin}) を確認してください。`, 'urgent');
+      }
+    }
+  }
 
-    state.swipeSession.history.unshift({
-      eventId: ev.id,
-      action: decision,
-      prevDone: ev.done,
-      time: new Date().toISOString()
-    });
-    state.swipeSession.history = state.swipeSession.history.slice(0, 30);
+  async function runCloudSync(mode = 'auto', showMsg = true) {
+    if (!window.CareerSync || !window.CareerSync.isTokenValid()) {
+      if (showMsg) openGmailLoginModal();
+      return;
+    }
+    try {
+      const result = await window.CareerSync.syncBidirectional(state, mode, {
+        onStatusChange: () => updateSyncHud()
+      });
+      state.auth.lastCloudSyncAt = new Date().toISOString();
+      if (result.action === 'pulled' && result.remote) {
+        applyRemotePayload(result.remote);
+        if (showMsg) showToast('☁️ クラウドから最新データを取得！', 'PC / iPhone 間のデータを最新にそろえました。', 'ok');
+      } else if (result.action === 'pushed') {
+        saveState({ skipCloudPush: true, keepTimestamp: true });
+        if (showMsg) showToast('☁️ Gmailクラウドへ保存完了！', 'もう一方の端末（PC / iPhone）を開くと自動で反映されます。', 'ok');
+      } else if (result.action === 'up_to_date') {
+        saveState({ skipCloudPush: true, keepTimestamp: true });
+        if (showMsg) showToast('☁️ すでに最新で同期済みです', 'PCとiPhoneのデータは一致しています。', 'ok');
+      } else if (result.action === 'empty_cloud' && showMsg) {
+        showToast('クラウドに保存データがありません', '「クラウドへ保存」を押すと初回アップロードできます。', 'info');
+      }
+      updateSyncHud();
+    } catch (err) {
+      if (err && err.message === 'TOKEN_EXPIRED') {
+        state.auth.loggedIn = false;
+        updateSyncHud();
+        if (showMsg) showToast('再ログインが必要です', 'セキュリティのため「Googleでログイン」をもう一度押してください。', 'info');
+      } else if (showMsg) {
+        showToast('クラウド同期エラー', 'Google Cloudで「Google Drive API」が有効か確認してください。', 'urgent');
+      }
+    }
+  }
+
+  function updateSyncHud() {
+    const syncInfo = window.CareerSync ? window.CareerSync.getStatus() : { connected: false, status: 'idle' };
+    const pill = document.getElementById('btnSyncStatusHeader');
+    const lbl = document.getElementById('headerSyncLabel');
+    const mobChip = document.getElementById('btnMobileSync');
+    const mobTxt = document.getElementById('mobileSyncChipText');
+
+    const cls = syncInfo.status === 'syncing'
+      ? 'is-syncing'
+      : syncInfo.connected
+        ? 'is-synced'
+        : '';
+
+    if (pill) {
+      pill.classList.remove('is-synced', 'is-syncing');
+      if (cls) pill.classList.add(cls);
+    }
+    if (mobChip) {
+      mobChip.classList.remove('is-synced', 'is-syncing');
+      if (cls) mobChip.classList.add(cls);
+    }
+
+    if (lbl) {
+      if (syncInfo.status === 'syncing') lbl.textContent = '同期中…';
+      else if (syncInfo.connected) lbl.textContent = state.auth.email ? `☁️ ${state.auth.email.split('@')[0]}` : '☁️ 同期済';
+      else lbl.textContent = state.auth.email ? `G ${state.auth.email.split('@')[0]}` : 'G Gmailログイン';
+    }
+    if (mobTxt) {
+      if (syncInfo.status === 'syncing') mobTxt.textContent = '同期中';
+      else if (syncInfo.connected) mobTxt.textContent = '同期済';
+      else mobTxt.textContent = 'ログイン';
+    }
+  }
+
+  // ---------- Tinder Swipe Commit -> Auto-Reflect into Folder + Grow Tamagotchi! ----------
+  function commitSwipeDecision(eventId, decision) {
+    const ev = state.events.find((e) => e.id === eventId);
+    if (!ev) return;
+    const cmp = getCompany(ev.companyId);
 
     if (decision === 'submitted') {
+      const wasOnTime = new Date(ev.dateTime).getTime() >= Date.now();
       ev.done = true;
       ev.submittedAt = new Date().toISOString();
       ev.submittedVia = 'swipe';
-      state.swipeSession.skippedIds = (state.swipeSession.skippedIds || []).filter((id) => id !== ev.id);
-
-      // Reflect into linked ES status too if applicable!
-      if (ev.esId) {
-        const linkedEs = state.esList.find((x) => x.id === ev.esId);
-        if (linkedEs) linkedEs.status = '提出済';
-      }
-
-      // Record explicit reflection entry into Company Folder!
+      state.swipeSession.skippedIds = (state.swipeSession.skippedIds || []).filter((id) => id !== eventId);
+      state.swipeSession.history.unshift({ eventId, decision: 'submitted', time: ev.submittedAt });
       state.swipeSession.recentReflected.unshift({
-        eventId: ev.id,
+        eventId,
         companyId: ev.companyId,
-        companyName: comp ? comp.name : '企業フォルダ',
+        companyName: cmp ? cmp.name : '企業フォルダ',
         title: ev.title,
-        type: ev.type,
-        time: new Date().toISOString()
+        time: ev.submittedAt
       });
-      state.swipeSession.recentReflected = state.swipeSession.recentReflected.slice(0, 12);
+      state.swipeSession.recentReflected = state.swipeSession.recentReflected.slice(0, 6);
+
+      const exp = wasOnTime ? 65 : 40;
+      const reward = rewardPet({
+        exp,
+        coins: 20,
+        mood: 12,
+        punctuality: wasOnTime ? 20 : 8,
+        onTime: wasOnTime,
+        swipeRight: true,
+        icon: wasOnTime ? '⏰' : '✅',
+        label: `${cmp ? cmp.name : ''} 提出完了${wasOnTime ? '（期限厳守ボーナス!）' : ''}`,
+        speech: wasOnTime
+          ? `期限を守って提出できたね！えらい！！ +${exp} EXP！`
+          : `提出おつかれさま！+${exp} EXP もらったよ！`
+      });
 
       playUiSound('yes');
-      saveState();
-      render();
       showToast(
-        `✅ 提出済！企業フォルダへ反映しました`,
-        `「${comp ? comp.name : ''}」フォルダに「${ev.title}」の提出完了を反映しました。`,
-        'ok',
-        '',
-        comp ? { action: 'open-folder', id: comp.id, label: `📂 ${comp.name}フォルダを確認` } : null
+        `✅ 提出済 → フォルダ反映 ＆ キャリっち +${reward.expGain} EXP！`,
+        `${cmp ? `「${cmp.name}」` : ''}に反映${wasOnTime ? '（⏰期限厳守ボーナス付）' : ''}`,
+        'gold'
       );
     } else {
-      // Left swipe: keep unsubmitted, move past in current review session
-      if (!state.swipeSession.skippedIds.includes(ev.id)) {
-        state.swipeSession.skippedIds.push(ev.id);
+      if (!state.swipeSession.skippedIds.includes(eventId)) {
+        state.swipeSession.skippedIds.push(eventId);
       }
+      state.swipeSession.history.unshift({ eventId, decision: 'pending', time: new Date().toISOString() });
       playUiSound('no');
-      saveState();
-      render();
+      showToast('未提出として保留', `「${ev.title}」は未提出のまま残しました`, 'info');
     }
+
+    saveState();
+    render();
   }
 
   function undoLastSwipe() {
     const last = (state.swipeSession.history || []).shift();
     if (!last) {
-      showToast('元に戻す操作がありません', '直前のスワイプ履歴がありません。', 'info');
+      showToast('戻す履歴がありません', '直前のスワイプ操作はありません。', 'info');
       return;
     }
-    const ev = state.events.find((x) => x.id === last.eventId);
+    const ev = state.events.find((e) => e.id === last.eventId);
     if (ev) {
-      if (last.action === 'submitted') {
-        ev.done = Boolean(last.prevDone);
+      if (last.decision === 'submitted') {
+        ev.done = false;
         ev.submittedAt = null;
         ev.submittedVia = null;
-        state.swipeSession.recentReflected = state.swipeSession.recentReflected.filter((r) => r.eventId !== ev.id);
+        state.swipeSession.recentReflected = (state.swipeSession.recentReflected || []).filter((r) => r.eventId !== last.eventId);
       } else {
-        state.swipeSession.skippedIds = state.swipeSession.skippedIds.filter((id) => id !== ev.id);
+        state.swipeSession.skippedIds = (state.swipeSession.skippedIds || []).filter((id) => id !== last.eventId);
       }
     }
     playUiSound('select');
     saveState();
     render();
-    showToast('1つ前に戻しました', 'カードをスワイプ前の状態へ復元しました。', 'info');
+    showToast('1つ前に戻しました', 'もう一度スワイプできます', 'info');
   }
 
-  // ---------- Header & Urgent Strip ----------
+  // ---------- Sakurai Header & 5-Tab Navigation ----------
   function renderUrgentRibbon() {
     const ribbon = document.getElementById('urgentRibbon');
+    if (!ribbon) return;
     const urgent = getUrgentPendingEvents();
-    if (!urgent.length) {
+    if (!urgent.length || state.ui.deviceMode === 'mobile') {
       ribbon.classList.add('hidden');
-      ribbon.innerHTML = '';
       return;
     }
-    const ev = urgent[0];
-    const comp = getCompany(ev.companyId);
-    const info = getTimeDiffInfo(ev.dateTime);
+    const top = urgent[0];
+    const cmp = getCompany(top.companyId);
+    const info = getTimeDiffInfo(top.dateTime);
     ribbon.classList.remove('hidden');
     ribbon.innerHTML = `
-      <div class="urgent-ribbon-left">
-        <span class="urgent-pill"><span class="urgent-dot"></span>直近アラート ${urgent.length}件</span>
-        <div class="truncate" style="font-size:15.5px;font-weight:800;color:var(--ink-strong);">
-          <span>${esc(comp ? comp.name : '')}</span>：${esc(ev.title)}
-          <span class="urgent-countdown">${esc(info.shortLabel)}</span>
-        </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="tag tag-black">${esc(info.label)}</span>
+        <span>${esc(cmp ? cmp.name : '')}「${esc(top.title)}」（${formatDateJP(top.dateTime)}）</span>
       </div>
-      <div class="flex items-center gap-2">
-        <button type="button" class="btn btn-orange btn-sm" data-tab="swipe">👆 スワイプで確認</button>
-        ${ev.esId ? `<button type="button" class="btn btn-white btn-sm" data-action="open-es" data-id="${esc(ev.esId)}">✍️ ESを開く</button>` : ''}
-      </div>
+      <button type="button" class="sbtn sbtn-sm" data-action="goto-swipe-now">👆 スワイプで提出確認</button>
     `;
   }
 
   function renderHeaderAndTabs() {
-    const isPC = state.ui.deviceMode === 'pc';
-    document.body.classList.toggle('mode-pc', isPC);
-    document.body.classList.toggle('mode-mobile', !isPC);
-    document.getElementById('btnModePC').classList.toggle('active', isPC);
-    document.getElementById('btnModeMobile').classList.toggle('active', !isPC);
-    document.getElementById('headerAccountText').textContent = `👤 ${state.auth.loggedIn ? state.auth.email : 'Googleログイン'}`;
+    const theme = state.ui.activeTab || 'pet';
+    document.body.setAttribute('data-theme', theme);
+    document.body.classList.toggle('font-large', !!state.reminderSettings.fontLarge);
+
+    const isMobile = state.ui.deviceMode === 'mobile';
+    document.body.classList.toggle('mode-mobile', isMobile);
+    document.body.classList.toggle('mode-pc', !isMobile);
+
+    document.getElementById('btnModePC').classList.toggle('active', !isMobile);
+    document.getElementById('btnModeMobile').classList.toggle('active', isMobile);
+
+    updateSyncHud();
 
     const pendingCount = getPendingEventsSortedAsc().length;
-    const deckCount = getSwipeDeck().length;
-    const draftEs = state.esList.filter((e) => e.status !== '提出済').length;
+    const petInfo = window.CareerPet.getProgressInfo(state.pet);
+    const isPinch = getOverduePendingEvents().length > 0;
 
-    const tabs = [
-      { id: 'folders', icon: '📂', label: '企業フォルダ', count: state.companies.length, urgent: false, help: '志望企業ごとのフォルダで夏インターン・説明会の全締切を網羅管理。スワイプ提出結果もここに反映されます。' },
-      { id: 'deadlines', icon: '🔥', label: '直近締切（全企業）', count: pendingCount, urgent: pendingCount > 0, help: '企業に関係なく、一番直近の締切を上から順にすべて並べて確認できます。' },
-      { id: 'swipe', icon: '👆', label: '提出スワイプ（Tinder式）', count: deckCount, urgent: deckCount > 0, help: '直近締切カードを右スワイプで「提出済」・左で「未提出」に仕分け。提出済は自動で企業フォルダへ反映！' },
-      { id: 'es', icon: '✍️', label: 'ES・メモ', count: draftEs, urgent: false, help: 'PCの大きい画面で文字数カウンターを見ながらESを執筆・保存できます。' },
-      { id: 'calendar', icon: '📅', label: 'カレンダー・決定', count: null, urgent: false, help: 'Googleカレンダー自動期限同期、月間カレンダー、Web面談・インターン決定を管理します。' }
-    ];
-
-    document.getElementById('mainTabBar').innerHTML = tabs
-      .map(
-        (t) => `
-        <button type="button" class="main-tab ${state.ui.activeTab === t.id ? 'active' : ''}" data-tab="${t.id}" data-help="${esc(t.help)}">
+    const bar = document.getElementById('mainTabBar');
+    bar.innerHTML = TABS.map((t) => {
+      const act = state.ui.activeTab === t.id;
+      if (t.isCenter) {
+        return `
+          <button type="button" class="nav-tab nav-tab-center ${act ? 'active' : ''}"
+            data-tab="${t.id}" data-help="${esc(t.help)}" style="--tab-color:${t.color};">
+            <span class="tab-pet-avatar">
+              ${window.CareerPet.renderCreatureSvg(petInfo.stage.id, { size: 36, accessory: state.pet.equippedAccessory, isPinch })}
+            </span>
+            <span class="tab-pet-meta">
+              <span class="tab-pet-name">${esc(state.pet.name || 'キャリっち')}</span>
+              <span class="tab-pet-lvl">Lv.${petInfo.stage.level} ・ ${petInfo.stage.name}</span>
+            </span>
+          </button>
+        `;
+      }
+      const badge = t.id === 'folders'
+        ? `<span class="nav-tab-count">${state.companies.length}</span>`
+        : t.id === 'swipe' && pendingCount > 0
+          ? `<span class="nav-tab-count is-alert">${pendingCount}</span>`
+          : t.id === 'es'
+            ? `<span class="nav-tab-count">${state.esList.length}</span>`
+            : '';
+      return `
+        <button type="button" class="nav-tab ${act ? 'active' : ''}"
+          data-tab="${t.id}" data-help="${esc(t.help)}" style="--tab-color:${t.color};">
           <span style="font-size:19px;">${t.icon}</span>
-          <span>${esc(t.label)}</span>
-          ${t.count !== null ? `<span class="tab-count ${t.urgent ? 'has-urgent' : ''}">${t.count}</span>` : ''}
+          <span>${esc(t.pcLabel)}</span>
+          ${badge}
         </button>
-      `
-      )
-      .join('');
+      `;
+    }).join('');
   }
 
   // =========================================================
-  // TAB 1: 📂 志望企業フォルダ管理（網羅管理＋スワイプ自動反映先！）
+  // VIEW 3 (CENTER TAB): キャリっち 就活たまごっち育成ルーム !!
   // =========================================================
-  function viewFolders() {
-    if (state.ui.openFolderId) {
-      const comp = getCompany(state.ui.openFolderId);
-      if (comp) return viewOpenFolderDetail(comp);
-      state.ui.openFolderId = null;
+  function getPetDynamicSpeech(petInfo) {
+    const overdue = getOverduePendingEvents();
+    const nextPending = getPendingEventsSortedAsc()[0];
+    if (overdue.length > 0) {
+      const c = getCompany(overdue[0].companyId);
+      return `💦 ${c ? c.name : ''}の締切が過ぎちゃってるよ！提出チェックしよう！`;
+    }
+    if (state.pet.lastActionText) {
+      return state.pet.lastActionText;
+    }
+    if (nextPending) {
+      const c = getCompany(nextPending.companyId);
+      const td = getTimeDiffInfo(nextPending.dateTime);
+      return `次は ${c ? c.name : ''}（${td.label}）！期限前に提出できたら成長するよ！`;
+    }
+    return `すべての締切をクリア！${petInfo.stage.name}も大喜びだよ！`;
+  }
+
+  function viewPet(isMobile = false) {
+    const petInfo = window.CareerPet.getProgressInfo(state.pet);
+    const isPinch = getOverduePendingEvents().length > 0;
+    const speech = getPetDynamicSpeech(petInfo);
+    const subTab = state.ui.petSubTab || 'missions';
+    const nextEv = getPendingEventsSortedAsc()[0];
+    const draftEs = state.esList.find((e) => e.status !== '提出済');
+
+    const petStageCard = `
+      <div class="pet-stage-shell">
+        <div class="pet-lcd-screen ${isPinch ? 'mood-pinch' : ''}">
+          <div class="pet-lcd-hud">
+            <span class="pet-lcd-pill">Lv.${petInfo.stage.level} ${esc(petInfo.stage.name)}</span>
+            <span class="pet-lcd-pill">🪙 ${state.pet.coins}</span>
+          </div>
+
+          <div class="pet-speech-bubble">${esc(speech)}</div>
+
+          <button type="button" class="pet-creature-btn" data-action="pet-tap" data-help="キャリっちをなでてごきげんを上げます">
+            ${petPopText ? `<span class="pet-float-pop">${esc(petPopText)}</span>` : ''}
+            ${window.CareerPet.renderCreatureSvg(petInfo.stage.id, {
+              size: isMobile ? 142 : 154,
+              accessory: state.pet.equippedAccessory,
+              isPinch,
+              isHappy: petJustHappy
+            })}
+          </button>
+
+          <div style="width:100%;z-index:2;">
+            <div class="flex justify-between items-center" style="font-size:13px;font-weight:900;margin-bottom:5px;">
+              <span class="pixel-font">EXP ${petInfo.exp}</span>
+              <span style="color:var(--gold-dark);">
+                ${petInfo.isMax ? '✨ 最終進化に到達！' : `次の進化まで あと ${petInfo.remain} EXP`}
+              </span>
+            </div>
+            <div class="gauge-track" style="height:14px;border-color:var(--ink-black);background:#fff;">
+              <div class="gauge-fill" style="width:${petInfo.pct}%;background:linear-gradient(90deg,#f59e0b,#ea580c);"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pet-stats-row">
+          <div class="pet-stat-box">
+            <div class="pet-stat-val">🔥 ${state.pet.streak}回</div>
+            <div class="pet-stat-lbl">連続厳守</div>
+          </div>
+          <div class="pet-stat-box">
+            <div class="pet-stat-val">🧠 ${state.pet.intellect}</div>
+            <div class="pet-stat-lbl">ESちせい</div>
+          </div>
+          <div class="pet-stat-box">
+            <div class="pet-stat-val">❤️ ${state.pet.mood}%</div>
+            <div class="pet-stat-lbl">ごきげん</div>
+          </div>
+        </div>
+
+        <div class="pet-actions-row">
+          <button type="button" class="sbtn sbtn-gold" data-action="pet-feed" data-help="提出で貯めたコイン10枚でおやつをあげてEXPを増やします">
+            🍙 おやつ (10🪙)
+          </button>
+          <button type="button" class="sbtn" data-action="pet-tap" data-help="キャリっちをなでて応援してもらいます">
+            ❤️ なでる
+          </button>
+        </div>
+      </div>
+    `;
+
+    // Right / Lower interactive subpanel
+    const subTabsHtml = `
+      <div class="flex gap-1 flex-wrap mb-3">
+        ${[
+          ['missions', '🎯 ごほうび'],
+          ['shop', '👒 きせかえ'],
+          ['dex', '📖 進化図鑑'],
+          ['log', '📜 記録']
+        ].map(([id, lbl]) => `
+          <button type="button" class="sbtn sbtn-sm ${subTab === id ? 'sbtn-gold' : ''}" data-action="set-pet-subtab" data-sub="${id}">${lbl}</button>
+        `).join('')}
+      </div>
+    `;
+
+    let subBodyHtml = '';
+    if (subTab === 'missions') {
+      subBodyHtml = `
+        <div class="flex-col gap-2">
+          <div class="mission-item">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:15.5px;font-weight:900;">👆 締切を期限前にスワイプ提出</div>
+              <div style="font-size:13px;color:var(--ink-body);">${nextEv ? `次：${esc(nextEv.title)}` : 'すべて提出完了！'}</div>
+              <span class="mission-reward">+65 EXP / 🪙+20 / 締切ガードUP</span>
+            </div>
+            <button type="button" class="sbtn sbtn-sm sbtn-red" data-action="goto-swipe-now">実行 →</button>
+          </div>
+
+          <div class="mission-item">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:15.5px;font-weight:900;">✍️ ESを仕上げて「提出済」にする</div>
+              <div style="font-size:13px;color:var(--ink-body);">${draftEs ? `下書き：${esc(draftEs.title)}` : '新しいESを追加しよう'}</div>
+              <span class="mission-reward">+50 EXP / 🪙+30 / ESちせいUP</span>
+            </div>
+            <button type="button" class="sbtn sbtn-sm sbtn-green" data-tab="es">書く →</button>
+          </div>
+
+          <div class="mission-item">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:15.5px;font-weight:900;">🎉 Web面談・インターン決定を登録</div>
+              <div style="font-size:13px;color:var(--ink-body);">カレンダー連携＆大成長ボーナス！</div>
+              <span class="mission-reward">+80 EXP / 🪙+50 / 大ジャンプ！</span>
+            </div>
+            <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-confirm-decision">登録 →</button>
+          </div>
+        </div>
+      `;
+    } else if (subTab === 'shop') {
+      const owned = state.pet.ownedAccessories || ['none'];
+      subBodyHtml = `
+        <div style="font-size:13.5px;font-weight:800;color:var(--ink-body);margin-bottom:10px;">
+          所持コイン：<strong style="color:var(--gold-dark);font-size:16px;">🪙 ${state.pet.coins}</strong>（提出やES作成で増えます）
+        </div>
+        <div class="shop-grid">
+          ${window.CareerPet.ACCESSORIES.map((acc) => {
+            const has = owned.includes(acc.id);
+            const eq = state.pet.equippedAccessory === acc.id;
+            return `
+              <button type="button" class="shop-tile ${eq ? 'is-equipped' : ''}" data-action="pet-acc" data-acc="${acc.id}">
+                <div style="font-size:28px;">${acc.emoji}</div>
+                <div style="font-size:13.5px;font-weight:900;">${esc(acc.name)}</div>
+                <div style="font-size:11.5px;color:var(--ink-muted);">${esc(acc.desc)}</div>
+                <span class="tag ${eq ? 'tag-black' : has ? 'tag-green' : 'tag-mode'}" style="margin-top:4px;">
+                  ${eq ? 'そうび中' : has ? 'きがえる' : `🪙 ${acc.price}`}
+                </span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else if (subTab === 'dex') {
+      const unlocked = state.pet.unlockedStages || ['egg'];
+      subBodyHtml = `
+        <p style="margin:0 0 10px;font-size:13.5px;font-weight:700;color:var(--ink-body);">
+          Lv.3では<strong>ESを頑張ると「ふくろう」</strong>、<strong>締切厳守が多いと「しば犬」</strong>へ分岐進化します！
+        </p>
+        <div class="dex-grid">
+          ${window.CareerPet.STAGES.map((st) => {
+            const isOpen = unlocked.includes(st.id) || st.id === petInfo.stage.id;
+            const isCur = st.id === petInfo.stage.id;
+            return `
+              <div class="dex-card ${isCur ? 'is-current' : ''} ${isOpen ? '' : 'is-locked'}">
+                <div style="display:grid;place-items:center;">
+                  ${window.CareerPet.renderCreatureSvg(st.id, { size: 64 })}
+                </div>
+                <div style="font-size:13px;font-weight:900;margin-top:4px;">${isOpen ? esc(st.name) : '？？？'}</div>
+                <div style="font-size:11px;color:var(--ink-muted);font-weight:700;">Lv.${st.level} ${esc(st.hint)}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } else {
+      const hist = state.pet.history || [];
+      subBodyHtml = `
+        <div class="flex-col gap-2">
+          ${hist.length ? hist.map((h) => `
+            <div class="sakurai-card card-pad-sm flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2" style="min-width:0;">
+                <span style="font-size:20px;">${h.icon}</span>
+                <div style="min-width:0;">
+                  <div style="font-size:14px;font-weight:800;">${esc(h.text)}</div>
+                  <div style="font-size:11.5px;color:var(--ink-muted);">${formatTimeShort(h.time)}</div>
+                </div>
+              </div>
+              <span class="tag tag-mode">+${h.exp} EXP</span>
+            </div>
+          `).join('') : '<div style="color:var(--ink-muted);font-weight:700;">まだ成長記録はありません。</div>'}
+        </div>
+      `;
     }
 
-    const q = state.ui.folderSearch.trim().toLowerCase();
-    const rf = state.ui.folderRankFilter;
-    const list = state.companies.filter((c) => {
-      if (rf !== 'ALL' && c.rank !== rf) return false;
-      if (q && !(c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q) || (c.memo || '').toLowerCase().includes(q))) return false;
-      return true;
-    });
-
-    const totalEvents = state.events.length;
-    const totalDone = state.events.filter((e) => e.done).length;
-
-    return `
-      <div class="section-header">
-        <div>
-          <h1 class="page-h1">📂 志望企業フォルダ管理</h1>
-          <p class="page-lead">志望企業ごとにフォルダを作成し、夏インターンや説明会の締切をすべて網羅します。スワイプで「提出済」にした項目も自動でここに反映されます。</p>
-        </div>
-        <div class="flex gap-2 wrap">
-          <button type="button" class="btn btn-orange" data-tab="swipe" data-help="直近締切をTinder式スワイプで提出チェックします">👆 スワイプ提出チェック (${getSwipeDeck().length}件)</button>
-          <button type="button" class="btn btn-blue" data-action="open-add-company" data-help="新しい志望企業のフォルダを作成します">＋ 新しい企業フォルダを作成</button>
-        </div>
-      </div>
-
-      <!-- Clean High-Visibility Search & Filter Bar -->
-      <div class="card card-pad mb-4" style="padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
-        <div class="flex items-center gap-3 wrap" style="flex:1;">
-          <input id="folderSearchInput" type="search" class="input" style="min-width:250px;flex:1;max-width:380px;" placeholder="企業フォルダを検索..." value="${esc(state.ui.folderSearch)}" />
-          <div class="flex gap-2 wrap">
-            ${['ALL', 'S', 'A', 'B', 'C']
-              .map(
-                (r) =>
-                  `<button type="button" class="btn btn-sm ${rf === r ? 'btn-blue' : 'btn-white'}" data-folder-rank="${r}">${r === 'ALL' ? 'すべて' : '志望度 ' + r}</button>`
-              )
-              .join('')}
-          </div>
-        </div>
-        <div style="font-size:15px;font-weight:800;color:var(--ink-body);">
-          全体進捗：<span class="mono" style="font-size:20px;color:var(--green);">${totalDone} / ${totalEvents}</span> 件 提出済
-        </div>
-      </div>
-
-      <!-- Large Folder Cards Grid -->
-      <div class="folder-grid">
-        ${
-          list.length
-            ? list
-                .map((c) => {
-                  const compEvents = getAllEventsSortedAsc().filter((e) => e.companyId === c.id);
-                  const doneEvents = compEvents.filter((e) => e.done);
-                  const pendingEvents = compEvents.filter((e) => !e.done);
-                  const pct = compEvents.length ? Math.round((doneEvents.length / compEvents.length) * 100) : 0;
-                  const nextEv = pendingEvents[0];
-                  const nextInfo = nextEv ? getTimeDiffInfo(nextEv.dateTime) : null;
-                  const swipeDoneCount = doneEvents.filter((e) => e.submittedVia === 'swipe').length;
-
-                  return `
-                    <button type="button" class="folder-card rank-color-${esc(c.rank)}" data-folder-tab="志望度 ${esc(c.rank)} ・ ${esc(c.industry)}" data-action="open-folder" data-id="${esc(c.id)}" data-help="クリックして「${esc(c.name)}」フォルダ内の夏インターン・説明会・提出済リストを開きます">
-                      <div class="flex items-start justify-between gap-2 mb-3">
-                        <div class="min-w-0">
-                          <h2 class="folder-name truncate">${esc(c.name)}</h2>
-                          <div style="font-size:14px;color:var(--ink-muted);font-weight:700;margin-top:4px;">${esc(c.stage)} ・ 締切登録 ${compEvents.length}件</div>
-                        </div>
-                        <span class="rank-pill rank-${esc(c.rank)}">${esc(c.rank)}</span>
-                      </div>
-
-                      <!-- Prominent Completion Gauge (Reflects Swipes!) -->
-                      <div style="background:var(--bg-page);border:1.5px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;">
-                        <div class="flex items-center justify-between mb-2">
-                          <span style="font-size:14px;font-weight:800;color:var(--ink-body);">提出・完了ステータス</span>
-                          <span class="mono" style="font-size:18px;font-weight:900;color:${pct === 100 && compEvents.length ? 'var(--green)' : 'var(--ink-strong)'};">${doneEvents.length} / ${compEvents.length}件 (${pct}%)</span>
-                        </div>
-                        <div class="progress-track">
-                          <div class="progress-fill" style="width:${pct}%;"></div>
-                        </div>
-                        ${
-                          swipeDoneCount > 0
-                            ? `<div style="margin-top:8px;font-size:13px;font-weight:800;color:var(--green);">✅ スワイプ提出反映済：${swipeDoneCount}件</div>`
-                            : ''
-                        }
-                      </div>
-
-                      <!-- Next Imminent Deadline Preview -->
-                      ${
-                        nextEv
-                          ? `
-                        <div style="padding:11px 13px;border-radius:11px;background:${nextInfo.isUrgent ? 'var(--red-soft)' : 'var(--blue-soft)'};border:1.5px solid ${nextInfo.isUrgent ? 'var(--red-border)' : 'var(--blue-border)'};">
-                          <div class="flex items-center justify-between gap-2">
-                            <span style="font-size:13px;font-weight:900;color:${nextInfo.isUrgent ? 'var(--red-dark)' : 'var(--blue-dark)'};">次の未提出：${esc(nextEv.type)}</span>
-                            <span class="mono" style="font-size:15px;font-weight:900;color:${nextInfo.isUrgent ? 'var(--red-dark)' : 'var(--blue-dark)'};">${esc(nextInfo.shortLabel)}</span>
-                          </div>
-                          <div class="truncate" style="font-size:14.5px;font-weight:800;color:var(--ink-strong);margin-top:3px;">${esc(nextEv.title)}</div>
-                        </div>
-                      `
-                          : `
-                        <div style="padding:11px 13px;border-radius:11px;background:var(--green-soft);border:1.5px solid var(--green-border);font-size:14.5px;font-weight:900;color:var(--green);">
-                          🎉 未提出の締切はありません！
-                        </div>
-                      `
-                      }
-                    </button>
-                  `;
-                })
-                .join('')
-            : '<div class="card card-pad" style="grid-column:1/-1;text-align:center;font-size:16px;color:var(--ink-muted);">条件に一致する企業フォルダがありません。</div>'
-        }
+    const panelCard = `
+      <div class="sakurai-card card-pad">
+        ${subTabsHtml}
+        ${subBodyHtml}
       </div>
     `;
-  }
 
-  function viewOpenFolderDetail(comp) {
-    const allEvs = getAllEventsSortedAsc().filter((e) => e.companyId === comp.id);
-    const pending = allEvs.filter((e) => !e.done);
-    const done = allEvs.filter((e) => e.done);
-    const pct = allEvs.length ? Math.round((done.length / allEvs.length) * 100) : 0;
-    const compEs = state.esList.filter((e) => e.companyId === comp.id);
-
-    const qSummer = encodeURIComponent(`${comp.name} 2029年卒 夏インターン 締切`);
-    const qSeminar = encodeURIComponent(`${comp.name} 29卒 説明会 インターン`);
-    const qOneCareer = encodeURIComponent(`site:onecareer.jp ${comp.name} インターン`);
+    if (isMobile) {
+      return `${petStageCard}<div class="mt-3">${panelCard}</div>`;
+    }
 
     return `
-      <div class="mb-4">
-        <button type="button" class="btn btn-white" data-action="close-folder" data-help="企業フォルダ一覧へ戻ります">◀ 企業フォルダ一覧へ戻る</button>
+      <div class="sakurai-mode-banner">
+        <div class="banner-title-wrap">
+          <h1 class="display-h1">🥚 キャリっち育成ルーム</h1>
+          <p class="banner-sub">ES提出や締切を守るたびにEXPとコインが貯まり、姿がどんどん進化します。</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" class="sbtn sbtn-red" data-action="goto-swipe-now">👆 スワイプで育てる</button>
+          <button type="button" class="sbtn sbtn-green" data-tab="es">✍️ ESを書いて育てる</button>
+        </div>
       </div>
-
-      <section class="folder-detail-head">
-        <div class="flex items-start justify-between gap-4 wrap">
-          <div class="flex items-center gap-3">
-            <span class="rank-pill rank-${esc(comp.rank)}" style="width:44px;height:44px;font-size:20px;">${esc(comp.rank)}</span>
-            <div>
-              <div style="font-size:13.5px;font-weight:800;color:var(--blue-dark);">📂 企業フォルダ ・ ${esc(comp.industry)}</div>
-              <h1 class="page-h1" style="margin-top:2px;">${esc(comp.name)}</h1>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 wrap">
-            <select class="select" data-company-field="rank" data-id="${esc(comp.id)}" aria-label="志望度">
-              ${['S', 'A', 'B', 'C'].map((r) => `<option value="${r}" ${comp.rank === r ? 'selected' : ''}>志望度 ${r}</option>`).join('')}
-            </select>
-            <select class="select" data-company-field="stage" data-id="${esc(comp.id)}" aria-label="ステータス">
-              ${['情報収集', '説明会＆夏インターン', '夏インターン応募中', 'Webテスト待ち', 'Web面談確定', 'インターン参加確定', '面接選考中', '内定']
-                .map((s) => `<option value="${s}" ${comp.stage === s ? 'selected' : ''}>${s}</option>`)
-                .join('')}
-            </select>
-            <button type="button" class="btn btn-blue" data-action="open-add-event" data-company-id="${esc(comp.id)}">＋ 締切・説明会を追加</button>
-            <button type="button" class="btn btn-amber" data-action="open-confirm-decision" data-company-id="${esc(comp.id)}">🎉 決定を登録</button>
-          </div>
-        </div>
-
-        <!-- Folder Progress Bar -->
-        <div style="margin-top:18px;background:var(--bg-page);border-radius:12px;padding:14px 16px;border:1.5px solid var(--border);">
-          <div class="flex items-center justify-between mb-2 wrap gap-2">
-            <span style="font-size:15.5px;font-weight:800;">このフォルダの提出達成率</span>
-            <span class="mono" style="font-size:20px;font-weight:900;color:var(--green);">提出済 ${done.length} / 全 ${allEvs.length}件（${pct}%）</span>
-          </div>
-          <div class="progress-track" style="height:12px;"><div class="progress-fill" style="width:${pct}%;"></div></div>
-        </div>
-
-        <!-- 29卒 Summer Intern & Seminar Quick Research Links -->
-        <div class="research-strip">
-          <span style="font-size:14.5px;font-weight:900;align-self:center;color:var(--ink-strong);">🔍 この企業の締切を調べる：</span>
-          <a class="btn btn-white btn-sm" href="https://www.google.com/search?q=${qSummer}" target="_blank" rel="noopener">夏インターン締切を検索 ↗</a>
-          <a class="btn btn-white btn-sm" href="https://www.google.com/search?q=${qSeminar}" target="_blank" rel="noopener">29卒 説明会を検索 ↗</a>
-          <a class="btn btn-white btn-sm" href="https://www.google.com/search?q=${qOneCareer}" target="_blank" rel="noopener">ワンキャリアで調べる ↗</a>
-          ${comp.mypageUrl ? `<a class="btn btn-white btn-sm" href="${esc(comp.mypageUrl)}" target="_blank" rel="noopener">採用マイページ ↗</a>` : ''}
-          ${comp.mypageId ? `<button type="button" class="btn btn-soft btn-sm" data-copy="${esc(comp.mypageId)}" data-copy-label="マイページIDをコピーしました">IDコピー (${esc(comp.mypageId)})</button>` : ''}
-        </div>
-      </section>
-
-      <div class="two-col">
-        <!-- Left: Unsubmitted & Submitted (Reflected from Swipe!) -->
-        <div class="flex-col gap-4">
-          <section class="card card-pad">
-            <div class="flex items-center justify-between gap-2 mb-4 wrap">
-              <h2 style="margin:0;font-size:20px;font-weight:900;color:var(--red-dark);">🔴 未提出・これからの締切（${pending.length}件）</h2>
-              <button type="button" class="btn btn-orange btn-sm" data-tab="swipe">👆 スワイプで提出チェック</button>
-            </div>
-            <div class="flex-col gap-3">
-              ${
-                pending.length
-                  ? pending.map((ev) => renderDeadlineRowHTML(ev, true)).join('')
-                  : '<div style="padding:20px;text-align:center;font-size:15.5px;font-weight:800;color:var(--green);background:var(--green-soft);border-radius:12px;">🎉 未提出の締切はすべて完了しています！</div>'
-              }
-            </div>
-          </section>
-
-          <section class="card card-pad" style="border-color:var(--green-border);background:#fcfffd;">
-            <div class="flex items-center justify-between gap-2 mb-4 wrap">
-              <h2 style="margin:0;font-size:20px;font-weight:900;color:var(--green);">✅ 提出・完了済み（スワイプ結果が自動反映・${done.length}件）</h2>
-            </div>
-            <div class="flex-col gap-3">
-              ${
-                done.length
-                  ? done.map((ev) => renderDeadlineRowHTML(ev, true)).join('')
-                  : '<div style="padding:18px;text-align:center;font-size:15px;color:var(--ink-muted);">「👆 提出スワイプ」タブで右にスワイプすると、提出済みの締切がここに自動反映されます。</div>'
-              }
-            </div>
-          </section>
-        </div>
-
-        <!-- Right: Company ES & Research Notes -->
-        <div class="flex-col gap-4">
-          <section class="card card-pad">
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <h2 style="margin:0;font-size:18px;font-weight:900;">✍️ この企業のES (${compEs.length}件)</h2>
-              <button type="button" class="btn btn-green btn-sm" data-action="create-es-for-company" data-id="${esc(comp.id)}">＋ 新規ES作成</button>
-            </div>
-            <div class="flex-col gap-2">
-              ${
-                compEs.length
-                  ? compEs
-                      .map(
-                        (es) => `
-                    <button type="button" class="btn btn-white w-full" style="justify-content:space-between;padding:12px 14px;" data-action="open-es" data-id="${esc(es.id)}">
-                      <span class="truncate">${esc(es.title)}</span>
-                      <span class="badge ${es.status === '提出済' ? 'badge-green' : 'badge-soft'}">${esc(es.status)}</span>
-                    </button>
-                  `
-                      )
-                      .join('')
-                  : '<div style="font-size:14.5px;color:var(--ink-muted);">まだESがありません。</div>'
-              }
-            </div>
-          </section>
-
-          <section class="card card-pad">
-            <label class="field">
-              <span class="field-label" style="font-size:16px;color:var(--ink-strong);">📝 企業研究・夏インターン・説明会メモ（自動保存）</span>
-              <textarea class="textarea" rows="8" data-company-field="memo" data-id="${esc(comp.id)}" placeholder="調べた夏インターンの募集要項・説明会メモ・逆質問を自由に記録...">${esc(comp.memo || '')}</textarea>
-            </label>
-            <div class="flex justify-between mt-3">
-              <span style="font-size:13px;color:var(--green);font-weight:800;">● 自動保存中</span>
-              <button type="button" class="btn btn-white btn-sm" style="color:var(--red);" data-action="delete-company" data-id="${esc(comp.id)}">この企業フォルダを削除</button>
-            </div>
-          </section>
-        </div>
+      <div class="pet-grid">
+        ${petStageCard}
+        ${panelCard}
       </div>
     `;
   }
 
   // =========================================================
-  // TAB 2: 🔥 全企業・直近締切リスト（企業関係なく上から昇順！）
+  // VIEW 1: 企業フォルダ管理 (SAKURAI BLUE — CLEAN & SCANNABLE)
   // =========================================================
-  function renderDeadlineRowHTML(ev, hideCompanyLink = false) {
-    const comp = getCompany(ev.companyId);
-    const info = getTimeDiffInfo(ev.dateTime);
-    const rowClass = ev.done ? 'is-done' : info.isUrgent ? 'level-urgent' : info.isSoon ? 'level-soon' : '';
-    const countCls = ev.done ? 'done' : info.level;
+  function viewFolders(isMobile = false) {
+    if (state.ui.openFolderId) {
+      return viewOpenFolderDetail(state.ui.openFolderId, isMobile);
+    }
 
-    return `
-      <div class="deadline-row ${rowClass}">
-        <div style="display:flex;align-items:flex-start;gap:14px;min-width:0;flex:1;">
-          <div style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex-shrink:0;">
-            <span class="big-countdown ${countCls}">${ev.done ? '✅ 提出済' : esc(info.shortLabel)}</span>
-            <span class="mono" style="font-size:13.5px;font-weight:800;color:var(--ink-body);">${esc(formatDateJP(ev.dateTime))}</span>
+    const q = (state.ui.folderSearch || '').trim().toLowerCase();
+    const list = state.companies.filter((c) => !q || c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q));
+
+    const headerHtml = isMobile
+      ? `
+        <div class="flex gap-2 mb-3">
+          <input class="input" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名をさがす" />
+          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-company">＋追加</button>
+        </div>
+      `
+      : `
+        <div class="sakurai-mode-banner">
+          <div class="banner-title-wrap">
+            <h1 class="display-h1">📂 志望企業のフォルダ</h1>
+            <p class="banner-sub">会社ごとに夏インターンや説明会の締切を整理。スワイプで提出した記録もここに反映されます。</p>
           </div>
-
-          <div style="min-width:0;flex:1;">
-            <div class="flex items-center gap-2 wrap mb-2">
-              <span class="badge ${getTypeBadgeClass(ev.type)}">${esc(ev.type)}</span>
-              ${
-                !hideCompanyLink && comp
-                  ? `<button type="button" class="badge badge-soft" style="cursor:pointer;font-size:14px;color:var(--ink-strong);" data-action="open-folder" data-id="${esc(comp.id)}" title="この企業のフォルダを開く">📂 ${esc(comp.name)}</button>`
-                  : ''
-              }
-              ${ev.submittedVia === 'swipe' && ev.done ? '<span class="badge badge-green">👆 スワイプ確認済</span>' : ''}
-              ${ev.gcalSynced ? '<span class="badge badge-blue">📅 Gカレンダー同期</span>' : ''}
-            </div>
-            <div style="font-size:18px;font-weight:900;color:var(--ink-strong);line-height:1.35;${ev.done ? 'text-decoration:line-through;opacity:0.75;' : ''}">
-              ${esc(ev.title)}
-            </div>
-            ${ev.location || ev.note ? `<div style="font-size:14px;color:var(--ink-muted);margin-top:4px;">${ev.location ? `📍 ${esc(ev.location)}` : ''}${ev.location && ev.note ? ' ・ ' : ''}${ev.note ? `📝 ${esc(ev.note)}` : ''}</div>` : ''}
+          <div class="flex gap-2">
+            <input class="input" style="width:230px;" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名でしぼり込み" />
+            <button type="button" class="sbtn sbtn-blue" data-action="open-add-company">＋ 企業フォルダ作成</button>
           </div>
         </div>
+      `;
 
-        <div class="flex items-center gap-2 wrap" style="flex-shrink:0;">
-          <button type="button" class="btn btn-sm ${ev.done ? 'btn-white' : 'btn-green'}" data-action="toggle-event-done-btn" data-id="${esc(ev.id)}">
-            ${ev.done ? '↩ 未提出に戻す' : '✅ 提出済にする'}
+    const cardsHtml = list.map((c) => {
+      const evs = state.events.filter((e) => e.companyId === c.id).sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime));
+      const doneCnt = evs.filter((e) => e.done).length;
+      const pct = evs.length ? Math.round((doneCnt / evs.length) * 100) : 0;
+      const nextEv = evs.find((e) => !e.done);
+      const nextInfo = nextEv ? getTimeDiffInfo(nextEv.dateTime) : null;
+
+      return `
+        <div class="folder-card ${nextInfo && nextInfo.level === 'urgent' ? 'has-urgent' : ''}"
+          data-action="open-folder" data-company-id="${c.id}"
+          data-help="クリックして「${esc(c.name)}」の締切一覧とメモを開きます">
+          <div class="flex justify-between items-start gap-2">
+            <div style="min-width:0;">
+              <div class="flex items-center gap-1 flex-wrap mb-1">
+                <span class="tag ${c.priority === 'S' ? 'tag-red' : 'tag-mode'}">志望度 ${esc(c.priority)}</span>
+                <span class="tag tag-soft">${esc(c.industry)}</span>
+              </div>
+              <h3 class="card-title-lg">${esc(c.name)}</h3>
+            </div>
+            ${nextInfo
+              ? `<span class="big-countdown ${nextInfo.level}" style="font-size:15px;">${esc(nextInfo.label)}</span>`
+              : `<span class="tag tag-green">すべて完了 ✅</span>`}
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center" style="font-size:13px;font-weight:800;margin-bottom:5px;">
+              <span>提出済み</span>
+              <span class="mono">${doneCnt} / ${evs.length} 件（${pct}%）</span>
+            </div>
+            <div class="gauge-track">
+              <div class="gauge-fill ${pct === 100 && evs.length > 0 ? 'is-complete' : ''}" style="width:${pct}%;"></div>
+            </div>
+          </div>
+
+          <div style="font-size:13.5px;font-weight:700;color:var(--ink-body);" class="truncate">
+            ${nextEv ? `次：${esc(nextEv.title)}（${formatDateJP(nextEv.dateTime)}）` : '未提出の締切はありません'}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `${headerHtml}<div class="folder-grid">${cardsHtml || '<div class="sakurai-card card-pad">該当する企業フォルダがありません。</div>'}</div>`;
+  }
+
+  function viewOpenFolderDetail(companyId, isMobile = false) {
+    const cmp = getCompany(companyId);
+    if (!cmp) {
+      state.ui.openFolderId = null;
+      return viewFolders(isMobile);
+    }
+    const evs = state.events.filter((e) => e.companyId === cmp.id).sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime));
+    const pending = evs.filter((e) => !e.done);
+    const done = evs.filter((e) => e.done);
+    const pct = evs.length ? Math.round((done.length / evs.length) * 100) : 0;
+    const qIntern = encodeURIComponent(`${cmp.name} 29卒 夏インターン 締切`);
+    const qBrief = encodeURIComponent(`${cmp.name} 29卒 説明会`);
+
+    return `
+      <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
+        <button type="button" class="sbtn sbtn-sm" data-action="close-folder">← フォルダ一覧へ戻る</button>
+        <div class="flex gap-2">
+          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-event" data-company-id="${cmp.id}">＋ 締切を追加</button>
+          <button type="button" class="sbtn sbtn-sm sbtn-ghost" data-action="delete-company" data-company-id="${cmp.id}">削除</button>
+        </div>
+      </div>
+
+      <div class="sakurai-card-strong card-pad mb-3">
+        <div class="flex justify-between items-start gap-2 flex-wrap">
+          <div>
+            <div class="flex gap-1 flex-wrap mb-1">
+              <span class="tag tag-mode">${esc(cmp.industry)}</span>
+              <span class="tag tag-soft">${esc(cmp.stage)}</span>
+              ${cmp.mypageId ? `<span class="tag tag-soft mono">ID: ${esc(cmp.mypageId)}</span>` : ''}
+            </div>
+            <h2 class="display-h1">${esc(cmp.name)}</h2>
+          </div>
+          <div style="text-align:right;">
+            <div class="display-h2" style="color:var(--blue);">${done.length} / ${evs.length} 提出済</div>
+            <div style="font-size:12.5px;font-weight:800;color:var(--ink-muted);">達成率 ${pct}%</div>
+          </div>
+        </div>
+        <div class="gauge-track mt-2"><div class="gauge-fill ${pct === 100 && evs.length ? 'is-complete' : ''}" style="width:${pct}%;"></div></div>
+
+        <div class="flex gap-2 flex-wrap mt-3">
+          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qIntern}" target="_blank" rel="noopener">🔍 夏インターン締切を調べる</a>
+          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qBrief}" target="_blank" rel="noopener">🎤 29卒 説明会を調べる</a>
+          ${cmp.url ? `<a class="sbtn sbtn-sm sbtn-blue" href="${esc(cmp.url)}" target="_blank" rel="noopener">🌐 採用サイト</a>` : ''}
+        </div>
+      </div>
+
+      <div class="sakurai-card card-pad mb-3">
+        <h3 class="display-h2 mb-2">🔥 未提出の締切（${pending.length}件）</h3>
+        <div class="flex-col gap-2">
+          ${pending.length ? pending.map((ev) => renderDeadlineRowHTML(ev, true)).join('') : '<div style="color:var(--ink-muted);font-weight:700;">未提出の締切はありません！</div>'}
+        </div>
+      </div>
+
+      <div class="sakurai-card card-pad mb-3">
+        <h3 class="display-h2 mb-2" style="color:var(--green-dark);">✅ 提出・完了済み（${done.length}件）</h3>
+        <div class="flex-col gap-2">
+          ${done.length ? done.map((ev) => renderDeadlineRowHTML(ev, true)).join('') : '<div style="color:var(--ink-muted);font-weight:700;">スワイプで提出済にすると自動でここに入ります。</div>'}
+        </div>
+      </div>
+
+      <div class="sakurai-card card-pad">
+        <label style="display:block;font-weight:900;margin-bottom:6px;">📝 企業メモ（自動保存）</label>
+        <textarea class="textarea" data-company-memo="${cmp.id}" placeholder="説明会で聞いたことや選考ポイントをメモ…">${esc(cmp.memo || '')}</textarea>
+      </div>
+    `;
+  }
+
+  function renderDeadlineRowHTML(ev, hideCompany = false) {
+    const cmp = getCompany(ev.companyId);
+    const info = getTimeDiffInfo(ev.dateTime, ev.done);
+    return `
+      <div class="deadline-row ${ev.done ? 'is-done' : `level-${info.level}`}">
+        <div style="flex:1;min-width:200px;">
+          <div class="flex items-center gap-2 flex-wrap mb-1">
+            <span class="big-countdown ${info.level}" style="font-size:15px;">${esc(info.label)}</span>
+            <span class="tag tag-soft">${esc(ev.type)}</span>
+            ${ev.submittedVia === 'swipe' ? '<span class="tag tag-green">👆 スワイプ反映</span>' : ''}
+          </div>
+          ${!hideCompany && cmp ? `<div style="font-size:13px;font-weight:900;color:var(--blue);">${esc(cmp.name)}</div>` : ''}
+          <div style="font-size:16.5px;font-weight:900;color:var(--ink-black);">${esc(ev.title)}</div>
+          <div style="font-size:13px;font-weight:700;color:var(--ink-muted);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)} ・ 📍 ${esc(ev.location || 'オンライン')}</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" class="sbtn sbtn-sm ${ev.done ? '' : 'sbtn-green'}" data-action="toggle-done" data-event-id="${ev.id}">
+            ${ev.done ? '未提出に戻す' : '✅ 提出済にする'}
           </button>
-          ${ev.esId ? `<button type="button" class="btn btn-white btn-sm" data-action="open-es" data-id="${esc(ev.esId)}">✍️ ES編集</button>` : ''}
-          <a class="btn btn-white btn-sm" href="${esc(ev.gcalHtmlLink || buildGcalUrl(ev))}" target="_blank" rel="noopener">📅 ↗</a>
+          <a class="sbtn sbtn-sm sbtn-ghost" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener">📅</a>
         </div>
-      </div>
-    `;
-  }
-
-  function viewDeadlines() {
-    const showDone = state.ui.deadlineShowDone;
-    const tf = state.ui.deadlineTypeFilter;
-    const allSorted = getAllEventsSortedAsc().filter((e) => (showDone ? true : !e.done) && (tf === 'ALL' || e.type === tf));
-    const pendingCount = getPendingEventsSortedAsc().length;
-
-    return `
-      <div class="section-header">
-        <div>
-          <h1 class="page-h1">🔥 直近の締切リスト（全企業・早い順）</h1>
-          <p class="page-lead">企業に関係なく、すべてのフォルダに登録された締切を一番近いものから上から順に並べています。</p>
-        </div>
-        <div class="flex gap-2 wrap">
-          <button type="button" class="btn btn-orange" data-tab="swipe" data-help="この直近順のままTinder式スワイプで提出済みかチェックします">
-            👆 Tinderスワイプで提出チェック（${getSwipeDeck().length}件）
-          </button>
-          <button type="button" class="btn btn-blue" data-action="open-add-event">＋ 締切を追加</button>
-        </div>
-      </div>
-
-      <div class="card card-pad mb-4" style="padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div class="flex gap-2 wrap">
-          <button type="button" class="btn btn-sm ${!showDone ? 'btn-red' : 'btn-white'}" data-deadline-done="false">未提出のみ（${pendingCount}件）</button>
-          <button type="button" class="btn btn-sm ${showDone ? 'btn-green' : 'btn-white'}" data-deadline-done="true">提出済も含めてすべて（${state.events.length}件）</button>
-        </div>
-        <div class="flex gap-2 wrap">
-          ${['ALL', '夏インターンES', '夏インターン締切', '説明会締切', 'Webテスト締切', 'Web面談（決定）']
-            .map(
-              (t) =>
-                `<button type="button" class="btn btn-sm ${tf === t ? 'btn-blue' : 'btn-white'}" data-deadline-type="${esc(t)}">${t === 'ALL' ? '全種別' : esc(t)}</button>`
-            )
-            .join('')}
-        </div>
-      </div>
-
-      <div class="flex-col gap-3">
-        ${
-          allSorted.length
-            ? allSorted.map((ev) => renderDeadlineRowHTML(ev, false)).join('')
-            : '<div class="card card-pad" style="text-align:center;font-size:18px;font-weight:800;color:var(--green);">🎉 未提出の締切はありません！</div>'
-        }
       </div>
     `;
   }
 
   // =========================================================
-  // TAB 3: 👆 TINDER式スワイプ提出チェック（右=提出済→企業フォルダ反映！）
+  // VIEW 2: 締切＆TINDER式スワイプ提出 (SAKURAI RED)
   // =========================================================
   function renderSwipeCardInnerHTML(ev) {
-    const comp = getCompany(ev.companyId);
+    const cmp = getCompany(ev.companyId);
     const info = getTimeDiffInfo(ev.dateTime);
     return `
       <div>
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <span class="badge ${getTypeBadgeClass(ev.type)}" style="font-size:14.5px;padding:5px 13px;">${esc(ev.type)}</span>
-          ${comp ? `<span class="rank-pill rank-${esc(comp.rank)}">${esc(comp.rank)}</span>` : ''}
+        <div class="flex justify-between items-center gap-2 mb-2">
+          <span class="tag tag-red">${esc(ev.type)}</span>
+          <span class="tag tag-black">期限前提出で +65 EXP</span>
         </div>
-
-        <div style="font-size:17px;font-weight:800;color:var(--blue-dark);margin-bottom:4px;">
-          📂 ${esc(comp ? comp.name : '志望企業')}
-        </div>
-
-        <h2 style="margin:0;font-size:24px;font-weight:900;line-height:1.3;color:var(--ink-strong);">
-          ${esc(ev.title)}
-        </h2>
+        <div style="font-size:15.5px;font-weight:900;color:var(--blue);margin-bottom:4px;">📂 ${esc(cmp ? cmp.name : '志望企業')}</div>
+        <div style="font-size:21px;font-weight:900;line-height:1.35;color:var(--ink-black);">${esc(ev.title)}</div>
       </div>
 
-      <div style="background:${info.isUrgent ? 'var(--red-soft)' : 'var(--bg-page)'};border:2px solid ${info.isUrgent ? 'var(--red-border)' : 'var(--border)'};border-radius:16px;padding:16px 18px;text-align:center;">
-        <div style="font-size:13.5px;font-weight:800;color:var(--ink-muted);">締切までの残り時間</div>
-        <div class="mono" style="font-size:32px;font-weight:900;color:${info.isUrgent ? 'var(--red)' : 'var(--ink-strong)'};line-height:1.15;margin-top:4px;">
-          ${esc(info.shortLabel)}
-        </div>
-        <div class="mono" style="font-size:16px;font-weight:800;color:var(--ink-body);margin-top:6px;">
-          📅 ${esc(formatDateJP(ev.dateTime))}
-        </div>
+      <div style="background:var(--bg-soft);border:2px solid var(--border);border-radius:16px;padding:12px 14px;text-align:center;">
+        <div style="font-size:12px;font-weight:800;color:var(--ink-muted);">締切までの残り時間</div>
+        <div class="display-h1" style="font-size:28px;color:${info.level === 'urgent' ? 'var(--red)' : 'var(--ink-black)'};margin-top:2px;">${esc(info.label)}</div>
+        <div style="font-size:14.5px;font-weight:900;color:var(--ink-body);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)}</div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:14px;color:var(--ink-body);font-weight:600;">
-          ${ev.location ? `📍 ${esc(ev.location)}` : ''}${ev.note ? `<br/>📝 ${esc(ev.note)}` : ''}
-        </div>
-        <div class="flex items-center justify-between gap-2 pt-2" style="border-top:1.5px solid var(--border);">
-          <span style="font-size:13px;font-weight:800;color:var(--red);">👈 左：まだ未提出</span>
-          <span style="font-size:13px;font-weight:800;color:var(--green);">右：提出済み！ 👉</span>
-        </div>
+      <div class="flex justify-between items-center" style="font-size:13.5px;font-weight:900;">
+        <span style="color:var(--red);">👈 左：まだ未提出</span>
+        <span style="color:var(--green);">右：提出済（育成UP）👉</span>
       </div>
     `;
   }
 
-  function viewSwipeCheck() {
+  function viewSwipeAndDeadlines(isMobile = false) {
+    const subMode = state.ui.swipeSubMode || 'swipe';
     const deck = getSwipeDeck();
-    const skippedCount = (state.swipeSession.skippedIds || []).filter((id) => {
-      const ev = state.events.find((x) => x.id === id);
-      return ev && !ev.done;
-    }).length;
-    const reflected = state.swipeSession.recentReflected || [];
-    const topCard = deck[0];
+    const pendingAll = getPendingEventsSortedAsc();
+
+    const banner = isMobile
+      ? ''
+      : `
+        <div class="sakurai-mode-banner">
+          <div class="banner-title-wrap">
+            <h1 class="display-h1">🔥 直近締切 ＆ スワイプ提出</h1>
+            <p class="banner-sub">企業関係なく一番近い締切から表示。右スワイプで提出済にするとフォルダへ反映し、キャリっちも成長します。</p>
+          </div>
+          <button type="button" class="sbtn sbtn-red" data-action="open-add-event">＋ 締切を追加</button>
+        </div>
+      `;
+
+    const segmentSwitch = `
+      <div class="sakurai-segment" role="tablist">
+        <button type="button" class="seg-btn ${subMode === 'swipe' ? 'active' : ''}" data-action="set-swipe-submode" data-sub="swipe">
+          👆 スワイプ提出（${deck.length}）
+        </button>
+        <button type="button" class="seg-btn ${subMode === 'list' ? 'active' : ''}" data-action="set-swipe-submode" data-sub="list">
+          🔥 直近締切リスト（${pendingAll.length}）
+        </button>
+      </div>
+    `;
+
+    if (subMode === 'list') {
+      const doneAll = getAllEventsSortedAsc().filter((e) => e.done);
+      return `
+        ${banner}
+        ${segmentSwitch}
+        <div class="flex justify-between items-center mb-2">
+          <h2 class="display-h2">近い順に並んでいます（未提出 ${pendingAll.length}件）</h2>
+          ${isMobile ? '<button type="button" class="sbtn sbtn-sm sbtn-red" data-action="open-add-event">＋追加</button>' : ''}
+        </div>
+        <div class="flex-col gap-2 mb-4">
+          ${pendingAll.length ? pendingAll.map((ev) => renderDeadlineRowHTML(ev, false)).join('') : '<div class="sakurai-card card-pad">未提出の締切はありません！</div>'}
+        </div>
+        ${doneAll.length ? `
+          <h2 class="display-h2 mb-2" style="color:var(--green-dark);">✅ 提出・完了済み（${doneAll.length}件）</h2>
+          <div class="flex-col gap-2">${doneAll.map((ev) => renderDeadlineRowHTML(ev, false)).join('')}</div>
+        ` : ''}
+      `;
+    }
+
+    // Tinder Swipe Mode
+    const visible = deck.slice(0, 3);
+    const recent = state.swipeSession.recentReflected || [];
+    const stackHtml = visible.length
+      ? `
+        <div class="swipe-stack" id="swipeStack">
+          ${visible.slice().reverse().map((ev, rIdx) => {
+            const idx = visible.length - 1 - rIdx;
+            const posCls = idx === 0 ? 'is-top' : idx === 1 ? 'is-next' : 'is-third';
+            return `
+              <div class="swipe-card ${posCls}" data-swipe-card="${ev.id}" data-is-top="${idx === 0 ? '1' : '0'}">
+                <div class="swipe-stamp stamp-yes">提出済！</div>
+                <div class="swipe-stamp stamp-no">未提出</div>
+                ${renderSwipeCardInnerHTML(ev)}
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="swipe-controls">
+          <button type="button" class="swipe-round-btn swipe-btn-no" data-action="swipe-btn-no" data-help="まだ出していない締切として次に送ります">
+            <span style="font-size:22px;line-height:1;">✕</span>
+            <span style="font-size:11.5px;font-weight:900;">未提出</span>
+          </button>
+          <button type="button" class="swipe-round-btn swipe-btn-undo" data-action="swipe-undo" data-help="直前のスワイプを1つ元に戻します">
+            <span style="font-size:20px;line-height:1;">↩</span>
+          </button>
+          <button type="button" class="swipe-round-btn swipe-btn-yes" data-action="swipe-btn-yes" data-help="提出済にしてフォルダに反映し、キャリっちにEXPをあげます">
+            <span style="font-size:22px;line-height:1;">✓</span>
+            <span style="font-size:11.5px;font-weight:900;">提出済</span>
+          </button>
+        </div>
+      `
+      : `
+        <div class="sakurai-card-strong card-pad" style="text-align:center;">
+          <div style="font-size:44px;margin-bottom:8px;">🎉</div>
+          <h3 class="display-h2">直近のカードをすべて確認しました！</h3>
+          <p style="color:var(--ink-body);font-weight:700;margin:8px 0 16px;">保留にした未提出カードがある場合はもう一度チェックできます。</p>
+          <div class="flex gap-2 justify-center flex-wrap">
+            ${(state.swipeSession.skippedIds || []).length ? '<button type="button" class="sbtn sbtn-red" data-action="reset-skipped">🔄 保留カードをもう一度見る</button>' : ''}
+            <button type="button" class="sbtn sbtn-gold" data-tab="pet">🥚 キャリっちを見る</button>
+          </div>
+        </div>
+      `;
+
+    const reflectedCard = `
+      <div class="sakurai-card card-pad">
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="display-h2">📂 フォルダ反映ログ</h3>
+          <span class="tag tag-green">${recent.length}件 反映済</span>
+        </div>
+        ${recent.length ? `
+          <div class="flex-col gap-2">
+            ${recent.slice(0, 4).map((r) => `
+              <div class="flex items-center justify-between gap-2" style="background:var(--green-soft);border:1.5px solid var(--green-border);border-radius:12px;padding:9px 12px;">
+                <div style="min-width:0;">
+                  <div style="font-size:13.5px;font-weight:900;color:var(--green-dark);">${esc(r.companyName)}</div>
+                  <div style="font-size:12.5px;font-weight:700;" class="truncate">${esc(r.title)}</div>
+                </div>
+                <button type="button" class="sbtn sbtn-sm" data-action="jump-folder" data-company-id="${r.companyId}">開く</button>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<div style="font-size:13.5px;color:var(--ink-muted);font-weight:700;">右スワイプで提出済にすると、該当の企業フォルダへ即反映され、キャリっちにEXPが入ります！</div>'}
+      </div>
+    `;
+
+    if (isMobile) {
+      return `${segmentSwitch}${stackHtml}<div class="mt-3">${reflectedCard}</div>`;
+    }
 
     return `
-      <div class="section-header">
-        <div>
-          <h1 class="page-h1">👆 提出チェック（Tinder式スワイプ）</h1>
-          <p class="page-lead">一番直近の締切カードから順に表示します。<strong>右にスワイプで「提出済」</strong>にすると、該当する<strong>企業フォルダへ自動反映</strong>されます。</p>
-        </div>
-        <div class="flex gap-2 wrap">
-          ${skippedCount > 0 ? `<button type="button" class="btn btn-white" data-action="reset-skipped-swipe">🔄 未提出スキップ分（${skippedCount}件）を戻す</button>` : ''}
-          <button type="button" class="btn btn-blue" data-tab="folders">📂 反映された企業フォルダを見る</button>
-        </div>
-      </div>
-
+      ${banner}
+      ${segmentSwitch}
       <div class="swipe-layout">
-        <!-- Left: Interactive Tinder Card Deck -->
-        <div class="swipe-deck-stage">
-          ${
-            deck.length
-              ? `
-            <div style="width:100%;max-width:480px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <span class="badge badge-orange" style="font-size:14.5px;">残りチェック ${deck.length} 枚（直近順）</span>
-              <span style="font-size:13.5px;font-weight:700;color:var(--ink-muted);">カードをドラッグ / ボタン / ← →キー</span>
-            </div>
-
-            <div id="swipeStack" class="swipe-stack" data-top-event-id="${esc(topCard.id)}">
-              ${deck
-                .slice(0, 3)
-                .reverse()
-                .map((ev, revIdx, arr) => {
-                  const pos = arr.length - 1 - revIdx; // 0 = top, 1 = next, 2 = third
-                  const posCls = pos === 0 ? 'is-top' : pos === 1 ? 'is-next' : 'is-third';
-                  return `
-                    <article class="swipe-card ${posCls}" ${pos === 0 ? `id="activeSwipeCard" data-event-id="${esc(ev.id)}"` : ''}>
-                      ${
-                        pos === 0
-                          ? `
-                        <div id="stampYes" class="swipe-stamp stamp-yes">✅ 提出済！</div>
-                        <div id="stampNo" class="swipe-stamp stamp-no">⏳ 未提出</div>
-                      `
-                          : ''
-                      }
-                      ${renderSwipeCardInnerHTML(ev)}
-                    </article>
-                  `;
-                })
-                .join('')}
-            </div>
-
-            <!-- Big Round Tinder-Style Action Buttons -->
-            <div class="swipe-controls">
-              <button type="button" id="btnSwipeLeft" class="swipe-round-btn swipe-btn-no" data-action="swipe-btn-no" data-help="左スワイプ：まだ未提出のままにして次のカードを確認します">
-                <span style="font-size:28px;line-height:1;">✕</span>
-                <span style="font-size:11.5px;font-weight:900;margin-top:2px;">未提出</span>
-              </button>
-
-              <button type="button" id="btnSwipeUndo" class="swipe-round-btn swipe-btn-undo" data-action="swipe-undo" data-help="直前のスワイプを1つ元に戻します（フォルダ反映も戻せます）">
-                <span style="font-size:22px;line-height:1;">↩</span>
-                <span style="font-size:10.5px;font-weight:900;">戻す</span>
-              </button>
-
-              <button type="button" id="btnSwipeRight" class="swipe-round-btn swipe-btn-yes" data-action="swipe-btn-yes" data-help="右スワイプ：提出済みに確定し、該当企業のフォルダへ自動反映します！">
-                <span style="font-size:30px;line-height:1;">✓</span>
-                <span style="font-size:11.5px;font-weight:900;margin-top:2px;">提出済</span>
-              </button>
-            </div>
-          `
-              : `
-            <div class="card card-pad w-full" style="max-width:480px;text-align:center;padding:44px 28px;">
-              <div style="font-size:52px;margin-bottom:10px;">🎉</div>
-              <h2 style="margin:0 0 8px;font-size:24px;font-weight:900;">すべての締切チェックが完了！</h2>
-              <p style="margin:0 0 20px;font-size:15.5px;color:var(--ink-body);">
-                提出済みにした項目は、それぞれの<strong>企業フォルダ</strong>へ自動反映されました。
-              </p>
-              <div class="flex-col gap-3">
-                ${skippedCount > 0 ? `<button type="button" class="btn btn-orange w-full" data-action="reset-skipped-swipe">🔄 未提出（${skippedCount}件）をもう一度スワイプする</button>` : ''}
-                <button type="button" class="btn btn-blue w-full" data-tab="folders">📂 企業フォルダで反映結果を見る</button>
-              </div>
-            </div>
-          `
-          }
-        </div>
-
-        <!-- Right: Live Folder Reflection Log (Visually proves the Folder linkage!) -->
-        <aside class="flex-col gap-4">
-          <div class="card card-pad" style="border-color:var(--green-border);background:#fcfffd;">
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <h2 style="margin:0;font-size:19px;font-weight:900;color:var(--green);">📂 企業フォルダへの自動反映ログ</h2>
-              <span class="badge badge-green">${reflected.length}件 反映済</span>
-            </div>
-            <p style="margin:0 0 14px;font-size:14px;color:var(--ink-body);">
-              カードを<strong>右（提出済）</strong>へスワイプすると、該当する志望企業のフォルダ内の提出進捗と「提出済リスト」へ即座に反映されます。
-            </p>
-            <div class="flex-col gap-2">
-              ${
-                reflected.length
-                  ? reflected
-                      .map(
-                        (r) => `
-                    <div style="background:#fff;border:1.5px solid var(--green-border);border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                      <div style="min-width:0;flex:1;">
-                        <div class="flex items-center gap-2">
-                          <span class="badge badge-green" style="font-size:12px;">✅ フォルダ反映済</span>
-                          <strong style="font-size:14.5px;">${esc(r.companyName)}</strong>
-                        </div>
-                        <div class="truncate" style="font-size:14px;color:var(--ink-body);margin-top:3px;">${esc(r.title)}</div>
-                      </div>
-                      <button type="button" class="btn btn-white btn-sm" data-action="open-folder" data-id="${esc(r.companyId)}">📂 開く →</button>
-                    </div>
-                  `
-                      )
-                      .join('')
-                  : '<div style="padding:18px;text-align:center;font-size:14.5px;color:var(--ink-muted);background:#fff;border-radius:12px;border:1.5px dashed var(--border-strong);">左のカードを右へスワイプ（または緑の✓ボタン）すると、ここに反映履歴が表示されます。</div>'
-              }
-            </div>
-          </div>
-
-          <div class="card card-pad">
-            <h3 style="margin:0 0 10px;font-size:17px;font-weight:900;">💡 操作ガイド</h3>
-            <ul style="margin:0;padding-left:20px;font-size:14.5px;color:var(--ink-body);line-height:1.8;">
-              <li><strong>👉 右スワイプ（または → キー）</strong>：「提出済み」にして企業フォルダへ自動反映</li>
-              <li><strong>👈 左スワイプ（または ← キー）</strong>：「まだ未提出」として保留し、次の締切を確認</li>
-              <li><strong>↩ 戻すボタン</strong>：間違えてスワイプしてもワンクリックで元に戻せます</li>
-            </ul>
-          </div>
-        </aside>
+        <div>${stackHtml}</div>
+        <div class="flex-col gap-3">${reflectedCard}</div>
       </div>
     `;
   }
 
-  // Attach genuine smooth Tinder pointer-drag physics to #activeSwipeCard (PC & iPhone!)
-  function attachSwipePhysics(cardEl) {
-    if (!cardEl) return;
+  function attachSwipePhysics() {
+    activeDragCleanups.forEach((fn) => fn());
+    activeDragCleanups = [];
+
+    const stack = document.getElementById('swipeStack');
+    if (!stack) return;
+    const topCard = stack.querySelector('[data-is-top="1"]');
+    if (!topCard) return;
+
+    const eventId = topCard.getAttribute('data-swipe-card');
+    const yesStamp = topCard.querySelector('.stamp-yes');
+    const noStamp = topCard.querySelector('.stamp-no');
     let dragging = false;
     let startX = 0;
     let startY = 0;
-    let curX = 0;
-    let curY = 0;
-    const threshold = 95;
-    const stampYes = cardEl.querySelector('#stampYes');
-    const stampNo = cardEl.querySelector('#stampNo');
-    const eventId = cardEl.getAttribute('data-event-id');
+    let dx = 0;
+    let dy = 0;
 
-    cardEl.addEventListener('pointerdown', (e) => {
+    const onDown = (e) => {
       if (e.target.closest('button, a')) return;
       dragging = true;
-      startX = e.clientX;
-      startY = e.clientY;
-      curX = 0;
-      curY = 0;
-      cardEl.classList.remove('animating');
-      try {
-        cardEl.setPointerCapture(e.pointerId);
-      } catch {}
-    });
+      const pt = e.touches ? e.touches[0] : e;
+      startX = pt.clientX;
+      startY = pt.clientY;
+      dx = 0;
+      dy = 0;
+      topCard.classList.remove('animating');
+    };
 
-    cardEl.addEventListener('pointermove', (e) => {
+    const onMove = (e) => {
       if (!dragging) return;
-      curX = e.clientX - startX;
-      curY = e.clientY - startY;
-      const rot = curX * 0.05;
-      cardEl.style.transform = `translate3d(${curX}px, ${curY * 0.22}px, 0) rotate(${rot}deg)`;
-      if (stampYes) stampYes.style.opacity = curX > 12 ? String(Math.min(1, curX / threshold)) : '0';
-      if (stampNo) stampNo.style.opacity = curX < -12 ? String(Math.min(1, -curX / threshold)) : '0';
-    });
+      const pt = e.touches ? e.touches[0] : e;
+      dx = pt.clientX - startX;
+      dy = pt.clientY - startY;
+      if (Math.abs(dx) > 6 && e.cancelable) e.preventDefault();
+      topCard.style.transform = `translate3d(${dx}px, ${dy * 0.28}px, 0) rotate(${dx * 0.045}deg)`;
+      const ratio = Math.min(1, Math.abs(dx) / 95);
+      if (dx > 12) {
+        yesStamp.style.opacity = String(ratio);
+        noStamp.style.opacity = '0';
+      } else if (dx < -12) {
+        noStamp.style.opacity = String(ratio);
+        yesStamp.style.opacity = '0';
+      } else {
+        yesStamp.style.opacity = '0';
+        noStamp.style.opacity = '0';
+      }
+    };
 
-    function finishDrag() {
+    const onUp = () => {
       if (!dragging) return;
       dragging = false;
-      cardEl.classList.add('animating');
-      if (curX >= threshold) {
-        animateSwipeOut(cardEl, 'submitted', eventId);
-      } else if (curX <= -threshold) {
-        animateSwipeOut(cardEl, 'skipped', eventId);
+      if (dx > 95) {
+        animateSwipeOut(topCard, eventId, 'submitted');
+      } else if (dx < -95) {
+        animateSwipeOut(topCard, eventId, 'pending');
       } else {
-        cardEl.style.transform = '';
-        if (stampYes) stampYes.style.opacity = '0';
-        if (stampNo) stampNo.style.opacity = '0';
+        topCard.classList.add('animating');
+        topCard.style.transform = '';
+        yesStamp.style.opacity = '0';
+        noStamp.style.opacity = '0';
       }
-    }
+    };
 
-    cardEl.addEventListener('pointerup', finishDrag);
-    cardEl.addEventListener('pointercancel', finishDrag);
+    topCard.addEventListener('mousedown', onDown);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    topCard.addEventListener('touchstart', onDown, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+
+    activeDragCleanups.push(() => {
+      topCard.removeEventListener('mousedown', onDown);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      topCard.removeEventListener('touchstart', onDown);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onUp);
+    });
   }
 
-  function animateSwipeOut(cardEl, decision, eventId) {
-    if (!cardEl) {
-      commitSwipeDecision(eventId, decision);
-      return;
-    }
-    const stampYes = cardEl.querySelector('#stampYes');
-    const stampNo = cardEl.querySelector('#stampNo');
-    if (decision === 'submitted' && stampYes) stampYes.style.opacity = '1';
-    if (decision === 'skipped' && stampNo) stampNo.style.opacity = '1';
-    cardEl.classList.add('animating');
+  function animateSwipeOut(cardEl, eventId, decision) {
     const dir = decision === 'submitted' ? 1 : -1;
-    cardEl.style.transform = `translate3d(${dir * 580}px, 36px, 0) rotate(${dir * 26}deg)`;
+    const stamp = cardEl.querySelector(decision === 'submitted' ? '.stamp-yes' : '.stamp-no');
+    if (stamp) stamp.style.opacity = '1';
+    cardEl.classList.add('animating');
+    cardEl.style.transform = `translate3d(${dir * 520}px, 40px, 0) rotate(${dir * 22}deg)`;
     cardEl.style.opacity = '0';
-    setTimeout(() => commitSwipeDecision(eventId, decision), 260);
+    setTimeout(() => commitSwipeDecision(eventId, decision), 240);
   }
 
   // =========================================================
-  // TAB 4: ✍️ ES・メモワークスペース（白ベース・大文字で見やすい）
+  // VIEW 4: ES・メモ管理 (SAKURAI GREEN — SUBMIT REWARDS PET!)
   // =========================================================
-  function viewES() {
-    const sel = state.esList.find((e) => e.id === state.ui.selectedEsId) || state.esList[0] || null;
-    if (sel) state.ui.selectedEsId = sel.id;
-    const comp = sel ? getCompany(sel.companyId) : null;
-    const subTab = state.ui.esSubTab || 'questions';
+  function viewES(isMobile = false) {
+    const selected = state.esList.find((e) => e.id === state.ui.selectedEsId) || state.esList[0] || null;
+    if (selected) state.ui.selectedEsId = selected.id;
 
-    return `
-      <div class="section-header">
-        <div>
-          <h1 class="page-h1">✍️ ES（エントリーシート）執筆・メモ</h1>
-          <p class="page-lead">大きな文字と文字数カウンターで快適に執筆できます。締切を変更すると企業フォルダ・直近締切・Googleカレンダーにも連動します。</p>
+    const banner = isMobile
+      ? `
+        <div class="flex justify-between items-center gap-2 mb-3">
+          <select class="select" data-action="select-es-dropdown" style="flex:1;">
+            ${state.esList.map((e) => `<option value="${e.id}" ${selected && e.id === selected.id ? 'selected' : ''}>${esc(e.title)}（${esc(e.status)}）</option>`).join('')}
+          </select>
+          <button type="button" class="sbtn sbtn-sm sbtn-green" data-action="open-add-es">＋新規</button>
         </div>
-        <button type="button" class="btn btn-green" data-action="open-add-es">＋ 新規ESを作成</button>
-      </div>
+      `
+      : `
+        <div class="sakurai-mode-banner">
+          <div class="banner-title-wrap">
+            <h1 class="display-h1">✍️ ES・メモ管理</h1>
+            <p class="banner-sub">文字数を数えながら下書きし、「提出済にする」を押すとキャリっちのESちせい＆EXPが上がります。</p>
+          </div>
+          <button type="button" class="sbtn sbtn-green" data-action="open-add-es">＋ 新しいESを追加</button>
+        </div>
+      `;
 
-      <div class="es-workspace">
-        <aside class="flex-col gap-2">
-          ${state.esList
-            .map((es) => {
-              const c = getCompany(es.companyId);
-              const chars = es.questions.reduce((a, q) => a + q.answer.replace(/\s/g, '').length, 0);
-              const lim = es.questions.reduce((a, q) => a + (Number(q.limit) || 400), 0);
-              const pct = Math.min(100, Math.round((chars / Math.max(1, lim)) * 100));
-              const active = sel && sel.id === es.id;
+    const listCol = isMobile
+      ? ''
+      : `
+        <div class="flex-col gap-2">
+          ${state.esList.map((es) => {
+            const cmp = getCompany(es.companyId);
+            const act = selected && selected.id === es.id;
+            return `
+              <button type="button" class="sakurai-card card-pad-sm" style="text-align:left;border-color:${act ? 'var(--green)' : 'var(--border)'};background:${act ? 'var(--green-soft)' : '#fff'};"
+                data-action="select-es" data-es-id="${es.id}">
+                <div class="flex justify-between items-center gap-2 mb-1">
+                  <span style="font-size:12.5px;font-weight:900;color:var(--green-dark);">${esc(cmp ? cmp.name : '企業')}</span>
+                  <span class="tag ${es.status === '提出済' ? 'tag-green' : 'tag-soft'}">${esc(es.status)}</span>
+                </div>
+                <div style="font-size:15px;font-weight:900;">${esc(es.title)}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+    const editorHtml = selected
+      ? `
+        <div class="sakurai-card card-pad">
+          <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
+            <div>
+              <span class="tag ${selected.status === '提出済' ? 'tag-green' : 'tag-mode'}">${esc(selected.status)}</span>
+              <h2 class="display-h2 mt-2">${esc(selected.title)}</h2>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+              ${selected.status !== '提出済'
+                ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="submit-es-reward" data-es-id="${selected.id}">✅ 提出済にする（キャリっち+50EXP）</button>`
+                : `<span class="tag tag-green">🎉 提出済＆ごほうび獲得済</span>`}
+              <button type="button" class="sbtn sbtn-sm" data-action="add-es-question" data-es-id="${selected.id}">＋設問</button>
+            </div>
+          </div>
+
+          <div class="flex-col gap-3">
+            ${selected.questions.map((q, idx) => {
+              const len = (q.answer || '').length;
+              const pct = Math.min(100, Math.round((len / Math.max(1, q.limit)) * 100));
+              const over = len > q.limit;
               return `
-                <button type="button" class="card" style="padding:15px;text-align:left;border-width:2px;border-color:${active ? 'var(--green-bright)' : 'var(--border)'};background:${active ? 'var(--green-soft)' : '#fff'};" data-select-es="${esc(es.id)}">
-                  <div class="flex items-center justify-between gap-2 mb-1">
-                    <strong class="truncate" style="font-size:15.5px;">${esc(c ? c.name : '')}</strong>
-                    <span class="badge ${es.status === '提出済' ? 'badge-green' : 'badge-soft'}">${esc(es.status)}</span>
+                <div class="sakurai-card card-pad-sm" style="background:var(--bg-soft);">
+                  <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
+                    <strong style="font-size:14.5px;">設問${idx + 1}：${esc(q.prompt)}</strong>
+                    <span class="tag ${over ? 'tag-red' : 'tag-mode'} mono">${len} / ${q.limit}字</span>
                   </div>
-                  <div style="font-size:14px;color:var(--ink-body);">${esc(es.title)}</div>
-                  <div class="flex items-center justify-between mt-2" style="font-size:13px;color:var(--ink-muted);">
-                    <span>締切 ${esc(formatDateJP(es.deadline))}</span>
-                    <span class="mono" style="font-weight:900;">${pct}%</span>
+                  <textarea class="textarea" data-es-q-answer="${q.id}" data-es-id="${selected.id}" placeholder="ここにES本文を入力（自動で保存・クラウド同期されます）">${esc(q.answer || '')}</textarea>
+                  <div class="gauge-track mt-2"><div class="gauge-fill ${over ? '' : 'is-complete'}" style="width:${pct}%;${over ? 'background:var(--red);' : ''}"></div></div>
+                  <div class="flex gap-2 mt-2 flex-wrap">
+                    <button type="button" class="sbtn sbtn-sm" data-action="insert-template" data-es-id="${selected.id}" data-q-id="${q.id}">⚡ STAR型テンプレ挿入</button>
+                    <button type="button" class="sbtn sbtn-sm sbtn-ghost" data-action="copy-es-answer" data-es-id="${selected.id}" data-q-id="${q.id}">📋 本文コピー</button>
                   </div>
-                </button>
+                </div>
               `;
-            })
-            .join('')}
-        </aside>
+            }).join('')}
+          </div>
 
-        <section class="card card-pad">
-          ${
-            sel
-              ? `
-            <div class="flex-col gap-3" style="border-bottom:1.5px solid var(--border);padding-bottom:16px;margin-bottom:18px;">
-              <div class="flex items-center justify-between gap-2 wrap">
-                <div class="flex items-center gap-2 wrap">
-                  ${comp ? `<span class="rank-pill rank-${esc(comp.rank)}">${esc(comp.rank)}</span>` : ''}
-                  <strong style="font-size:17px;">${esc(comp ? comp.name : '')}</strong>
-                  <span class="badge badge-red">締切：${esc(formatDateJP(sel.deadline))}</span>
-                </div>
-                <div class="flex items-center gap-2 wrap">
-                  <select class="select" data-es-field="status" data-id="${esc(sel.id)}">
-                    ${['未着手', '下書き', '添削中', '提出済'].map((st) => `<option value="${st}" ${sel.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-                  </select>
-                  <input type="datetime-local" class="input" data-es-field="deadline" data-id="${esc(sel.id)}" value="${esc(toDtLocal(sel.deadline))}" />
-                </div>
-              </div>
-              <input type="text" class="input w-full" style="font-size:19px;font-weight:900;" data-es-field="title" data-id="${esc(sel.id)}" value="${esc(sel.title)}" />
-            </div>
+          <div class="mt-3">
+            <label style="display:block;font-weight:900;margin-bottom:5px;">💡 ESメモ</label>
+            <textarea class="textarea" style="min-height:80px;" data-es-memo="${selected.id}" placeholder="伝えたい強みや修正ポイントをメモ…">${esc(selected.memo || '')}</textarea>
+          </div>
+        </div>
+      `
+      : '<div class="sakurai-card card-pad">左上のボタンからESを追加してください。</div>';
 
-            <div class="flex items-center justify-between gap-2 wrap mb-4">
-              <div class="flex gap-2">
-                <button type="button" class="btn btn-sm ${subTab === 'questions' ? 'btn-green' : 'btn-white'}" data-es-subtab="questions">設問エディタ (${sel.questions.length})</button>
-                <button type="button" class="btn btn-sm ${subTab === 'memo' ? 'btn-green' : 'btn-white'}" data-es-subtab="memo">添削・面接メモ</button>
-              </div>
-              <div class="flex items-center gap-2">
-                <span style="font-size:13.5px;font-weight:800;color:var(--green);">● 自動保存中</span>
-                ${subTab === 'questions' ? `<button type="button" class="btn btn-white btn-sm" data-action="add-es-question" data-id="${esc(sel.id)}">＋ 設問追加</button>` : ''}
-              </div>
-            </div>
-
-            ${
-              subTab === 'questions'
-                ? sel.questions
-                    .map((q, idx) => {
-                      const len = q.answer.replace(/\s/g, '').length;
-                      const lim = Number(q.limit) || 400;
-                      const pct = Math.round((len / lim) * 100);
-                      const over = len > lim;
-                      const good = pct >= 80 && !over;
-                      const bar = over ? 'var(--red)' : good ? 'var(--green-bright)' : 'var(--blue)';
-                      return `
-                        <div style="background:var(--bg-page);border:1.5px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px;">
-                          <div class="flex items-center justify-between gap-2 wrap mb-2">
-                            <span class="badge badge-blue" style="font-size:14px;">Q${idx + 1}</span>
-                            <div class="flex items-center gap-2 wrap">
-                              <label style="font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:5px;">
-                                上限
-                                <input type="number" min="50" max="2000" step="50" class="input" style="width:88px;padding:5px 8px;font-size:14px;" data-es-q-field="limit" data-es-id="${esc(sel.id)}" data-q-id="${esc(q.id)}" value="${lim}" />
-                              </label>
-                              <button type="button" class="btn btn-white btn-sm" data-action="insert-template" data-tpl="gakuchika" data-es-id="${esc(sel.id)}" data-q-id="${esc(q.id)}">ガクチカ挿入</button>
-                              <button type="button" class="btn btn-white btn-sm" data-action="insert-template" data-tpl="selfPr" data-es-id="${esc(sel.id)}" data-q-id="${esc(q.id)}">自己PR挿入</button>
-                              <button type="button" class="btn btn-white btn-sm" data-copy="${esc(q.answer)}" data-copy-label="Q${idx + 1}をコピーしました">コピー</button>
-                            </div>
-                          </div>
-                          <input type="text" class="input w-full mb-2" style="font-weight:800;" data-es-q-field="prompt" data-es-id="${esc(sel.id)}" data-q-id="${esc(q.id)}" value="${esc(q.prompt)}" />
-                          <textarea class="textarea" rows="6" data-es-q-field="answer" data-es-id="${esc(sel.id)}" data-q-id="${esc(q.id)}" placeholder="ES本文を執筆...">${esc(q.answer)}</textarea>
-                          <div class="flex items-center justify-between wrap gap-2 mt-2" style="font-size:14px;">
-                            <span data-q-status="${esc(q.id)}" style="font-weight:800;color:${over ? 'var(--red)' : good ? 'var(--green)' : 'var(--ink-body)'};">
-                              ${over ? `⚠ 上限を ${len - lim}文字 超過しています！` : good ? '✓ 理想的な文字数ボリューム（80〜100%）です' : `目安80%まであと ${Math.max(0, Math.ceil(lim * 0.8) - len)}文字`}
-                            </span>
-                            <span data-q-count="${esc(q.id)}" class="mono" style="font-weight:900;font-size:15px;">${len} / ${lim}文字（空白込 ${q.answer.length}字）</span>
-                          </div>
-                          <div class="progress-track mt-2"><div data-q-bar="${esc(q.id)}" class="progress-fill" style="width:${Math.min(100, pct)}%;background:${bar};"></div></div>
-                        </div>
-                      `;
-                    })
-                    .join('')
-                : `<textarea class="textarea" rows="10" data-es-field="memo" data-id="${esc(sel.id)}">${esc(sel.memo || '')}</textarea>`
-            }
-          `
-              : '<div style="padding:36px;text-align:center;color:var(--ink-muted);">ESがありません。</div>'
-          }
-        </section>
-      </div>
-    `;
+    if (isMobile) return `${banner}${editorHtml}`;
+    return `${banner}<div class="es-workspace">${listCol}${editorHtml}</div>`;
   }
 
   // =========================================================
-  // TAB 5: 📅 Googleカレンダー自動同期 ＆ Web面談・インターン決定
+  // VIEW 5: Gmailクラウド同期 ＆ Googleカレンダー・予定 (SAKURAI INDIGO)
   // =========================================================
-  function viewCalendar() {
+  function viewSyncAndCalendar(isMobile = false) {
+    const syncInfo = window.CareerSync.getStatus();
     const y = state.ui.calYear;
     const m = state.ui.calMonth;
     const first = new Date(y, m, 1);
-    const startCell = new Date(y, m, 1 - first.getDay());
-    const todayStr = new Date().toDateString();
+    const startWeekday = first.getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const today = new Date();
+
+    const byDate = {};
+    state.events.forEach((ev) => {
+      const d = new Date(ev.dateTime);
+      if (d.getFullYear() === y && d.getMonth() === m) {
+        const k = d.getDate();
+        if (!byDate[k]) byDate[k] = [];
+        byDate[k].push(ev);
+      }
+    });
 
     const cells = [];
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(startCell.getFullYear(), startCell.getMonth(), startCell.getDate() + i);
-      const evs = state.events.filter((ev) => {
-        const ed = new Date(ev.dateTime);
-        return ed.getFullYear() === d.getFullYear() && ed.getMonth() === d.getMonth() && ed.getDate() === d.getDate();
-      });
-      cells.push({ d, inMonth: d.getMonth() === m, isToday: d.toDateString() === todayStr, evs });
+    for (let i = 0; i < startWeekday; i++) cells.push('<div class="cal-cell muted"></div>');
+    for (let day = 1; day <= daysInMonth; day++) {
+      const isToday = today.getFullYear() === y && today.getMonth() === m && today.getDate() === day;
+      const dayEvs = byDate[day] || [];
+      cells.push(`
+        <div class="cal-cell ${isToday ? 'today' : ''}">
+          <div style="font-size:12.5px;font-weight:900;">${day}</div>
+          ${dayEvs.slice(0, 2).map((ev) => `
+            <div class="truncate" style="font-size:10.5px;font-weight:900;padding:1px 4px;border-radius:4px;background:${ev.done ? 'var(--green-soft)' : ev.confirmed ? 'var(--indigo-soft)' : 'var(--red-soft)'};color:${ev.done ? 'var(--green-dark)' : ev.confirmed ? 'var(--indigo-dark)' : 'var(--red-dark)'};">
+              ${esc((getCompany(ev.companyId) || {}).name || ev.type)}
+            </div>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    const googleSyncCard = `
+      <div class="sakurai-card-strong card-pad">
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
+          <div class="sakurai-kicker">GMAIL CLOUD SYNC</div>
+          <span class="tag ${syncInfo.connected ? 'tag-green' : 'tag-mode'}">
+            ${syncInfo.connected ? '☁️ PC⇔iPhone 自動同期ON' : '📱 ローカル保存中'}
+          </span>
+        </div>
+        <h2 class="display-h2 mb-2">Gmailログイン ＆ PC⇔iPhone同期</h2>
+        <p style="margin:0 0 14px;font-size:14px;font-weight:700;color:var(--ink-body);">
+          同じGmailアカウントでログインすると、自分のGoogleドライブ専用領域に保存され、<strong>PCで書いたESもiPhoneで育てたキャリっちも自動でそろいます</strong>。
+        </p>
+
+        ${syncInfo.connected ? `
+          <div class="sakurai-card card-pad-sm mb-3 flex items-center justify-between gap-2" style="background:var(--green-soft);border-color:var(--green);">
+            <div class="flex items-center gap-2" style="min-width:0;">
+              ${state.auth.picture ? `<img src="${esc(state.auth.picture)}" alt="" style="width:36px;height:36px;border-radius:999px;border:2px solid var(--ink-black);" />` : '<span style="font-size:24px;">👤</span>'}
+              <div style="min-width:0;">
+                <div style="font-size:14.5px;font-weight:900;" class="truncate">${esc(state.auth.email || state.auth.name)}</div>
+                <div style="font-size:12px;font-weight:700;color:var(--green-dark);">最終同期：${formatTimeShort(state.auth.lastCloudSyncAt)}</div>
+              </div>
+            </div>
+            <button type="button" class="sbtn sbtn-sm" data-action="google-signout">ログアウト</button>
+          </div>
+          <div class="flex gap-2 flex-wrap mb-3">
+            <button type="button" class="sbtn sbtn-indigo" style="flex:1;" data-action="cloud-sync-now">🔄 今すぐ最新へ同期</button>
+            <button type="button" class="sbtn sbtn-sm" data-action="cloud-push-now">⬆️ クラウドへ上書き</button>
+            <button type="button" class="sbtn sbtn-sm" data-action="cloud-pull-now">⬇️ クラウドから取得</button>
+          </div>
+        ` : `
+          <button type="button" class="google-login-btn mb-3" data-action="open-gmail-login">
+            <svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+            </svg>
+            <span>Google（Gmail）でログインして同期</span>
+          </button>
+        `}
+
+        <div style="border-top:2px dashed var(--border);padding-top:12px;">
+          <div style="font-size:13.5px;font-weight:900;margin-bottom:8px;">⚡ 設定なしで今すぐ PC⇔iPhone データを移す（同期コード）</div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="sbtn sbtn-sm" style="flex:1;" data-action="copy-sync-code">📤 同期コードをコピー</button>
+            <button type="button" class="sbtn sbtn-sm sbtn-indigo" style="flex:1;" data-action="open-paste-sync-code">📥 コードを貼って反映</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const calCard = `
+      <div class="sakurai-card card-pad">
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
+          <h2 class="display-h2">📅 ${y}年${m + 1}月 カレンダー</h2>
+          <div class="flex gap-1">
+            <button type="button" class="sbtn sbtn-sm" data-action="cal-prev">◀</button>
+            <button type="button" class="sbtn sbtn-sm" data-action="cal-next">▶</button>
+          </div>
+        </div>
+        <div class="cal-grid mb-3">
+          ${['日', '月', '火', '水', '木', '金', '土'].map((w) => `<div class="cal-head">${w}</div>`).join('')}
+          ${cells.join('')}
+        </div>
+        <div class="flex gap-2 flex-wrap">
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-confirm-decision">🎉 面談・インターン決定を登録</button>
+          <button type="button" class="sbtn sbtn-sm" data-action="export-ics">📥 .icsで一括書き出し</button>
+        </div>
+      </div>
+    `;
+
+    if (isMobile) {
+      return `${googleSyncCard}<div class="mt-3">${calCard}</div>`;
     }
 
     return `
-      <div class="section-header">
-        <div>
-          <h1 class="page-h1">📅 Googleカレンダー連携 ＆ 面談・インターン決定</h1>
-          <p class="page-lead">ログイン中の ${esc(state.auth.email)} のGoogleカレンダーへ締切や決定予定を自動記入します。</p>
+      <div class="sakurai-mode-banner">
+        <div class="banner-title-wrap">
+          <h1 class="display-h1">☁️ Gmail同期 ＆ カレンダー予定</h1>
+          <p class="banner-sub">PCとiPhoneの保存内容を同じGmailで同期し、面談やインターン予定もGoogleカレンダーへ反映します。</p>
         </div>
-        <div class="flex gap-2 wrap">
-          <button type="button" class="btn btn-amber" data-action="open-confirm-decision">🎉 Web面談・インターン決定を登録</button>
-          <button type="button" class="btn btn-white" data-action="export-all-ics">📅 全予定 .ics 書き出し</button>
-        </div>
+        <button type="button" class="sbtn sbtn-indigo" data-action="open-confirm-decision">🎉 面談・インターン決定を登録</button>
       </div>
-
       <div class="two-col">
-        <section class="card card-pad">
-          <div class="flex items-center justify-between gap-2 wrap mb-4">
-            <div class="flex items-center gap-2">
-              <button type="button" class="btn btn-white btn-sm" data-action="cal-prev">◀</button>
-              <h2 class="mono" style="margin:0;font-size:20px;font-weight:900;padding:0 6px;">${y}年 ${m + 1}月</h2>
-              <button type="button" class="btn btn-white btn-sm" data-action="cal-next">▶</button>
-              <button type="button" class="btn btn-soft btn-sm" data-action="cal-today">今月</button>
-            </div>
-            <div class="flex gap-2 wrap">
-              <span class="badge badge-red">ES・締切</span>
-              <span class="badge badge-amber">Web面談</span>
-              <span class="badge badge-green">インターン決定</span>
-              <span class="badge badge-blue">説明会</span>
-            </div>
-          </div>
-
-          <div class="cal-grid">
-            ${['日', '月', '火', '水', '木', '金', '土'].map((w) => `<div class="cal-dow">${w}</div>`).join('')}
-            ${cells
-              .map(
-                (c) => `
-              <div class="cal-cell ${c.inMonth ? '' : 'other-month'} ${c.isToday ? 'is-today' : ''}">
-                <div class="mono" style="font-size:13px;font-weight:900;">${c.d.getDate()}</div>
-                ${c.evs
-                  .slice(0, 2)
-                  .map((ev) => {
-                    const comp = getCompany(ev.companyId);
-                    return `<a class="cal-chip" style="background:${getTypeColorHex(ev.type)};opacity:${ev.done ? '0.55' : '1'};" href="${esc(ev.gcalHtmlLink || buildGcalUrl(ev))}" target="_blank" rel="noopener" title="${esc(ev.title)}">${ev.done ? '✓' : ''}${esc(comp ? comp.name.slice(0, 5) : ev.type)}</a>`;
-                  })
-                  .join('')}
-                ${c.evs.length > 2 ? `<div style="font-size:11px;font-weight:800;color:var(--ink-muted);">+${c.evs.length - 2}件</div>` : ''}
-              </div>
-            `
-              )
-              .join('')}
-          </div>
-        </section>
-
-        <section class="flex-col gap-4">
-          <div class="card card-pad">
-            <h2 style="margin:0 0 14px;font-size:18px;font-weight:900;">⚙️ Googleカレンダー自動記入設定</h2>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:var(--bg-page);border:1.5px solid var(--border);margin-bottom:14px;">
-              <div>
-                <div style="font-size:15px;font-weight:800;">締切・決定予定を自動記入</div>
-                <div style="font-size:13px;color:var(--ink-muted);">前日・1時間前アラーム付きでカレンダー同期</div>
-              </div>
-              <label class="switch">
-                <input type="checkbox" ${state.gcal.autoSync ? 'checked' : ''} data-action="toggle-gcal-autosync" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <div style="font-size:13.5px;font-weight:800;margin-bottom:6px;">Google Calendar API ライブ認証（任意）</div>
-            <div class="flex gap-2 mb-3">
-              <input id="gcalClientIdInput" class="input" style="flex:1;font-size:13.5px;" placeholder="xxxx.apps.googleusercontent.com" value="${esc(state.gcal.clientId || '')}" />
-              <button type="button" class="btn btn-blue btn-sm" data-action="connect-gcal-oauth">認証</button>
-            </div>
-
-            <div class="flex gap-2 wrap">
-              <button type="button" class="btn btn-red btn-sm" data-action="test-push-default">🔔 リマインド通知テスト</button>
-              <button type="button" class="btn btn-white btn-sm" data-action="open-install-guide">📲 iPhone導入手順</button>
-            </div>
-          </div>
-
-          <div class="card card-pad">
-            <h2 style="margin:0 0 12px;font-size:18px;font-weight:900;">📜 同期ログ (${state.gcal.logs.length}件)</h2>
-            <div class="flex-col gap-2" style="max-height:240px;overflow-y:auto;">
-              ${state.gcal.logs
-                .map(
-                  (l) => `
-                <div style="padding:10px 12px;border-radius:10px;background:var(--bg-page);border:1px solid var(--border);">
-                  <div class="flex items-center gap-2"><span class="badge badge-green" style="font-size:12px;">${esc(l.action)}</span><span style="font-size:12px;color:var(--ink-muted);">${esc(formatDateJP(l.time))}</span></div>
-                  <div style="font-size:13.5px;font-weight:700;margin-top:4px;">${esc(l.summary)}</div>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-          </div>
-        </section>
+        ${googleSyncCard}
+        ${calCard}
       </div>
     `;
   }
 
   // =========================================================
-  // NATIVE iPHONE (PWA) 5-TAB EXPERIENCE
+  // IPHONE NATIVE STAGE & 5-TAB BOTTOM DOCK (CENTER = TAMAGOTCHI!)
   // =========================================================
-  const VERSION_KEY = 'careerpath29_installed_version';
-  let currentBuildInfo = { version: 'v1.0.0', commit: 'local', updatedAt: '', message: '' };
-  let pendingUpdateInfo = null;
-  let swReg = null;
-
   function renderMobile() {
-    const now = new Date();
-    const clockEl = document.getElementById('iosClock');
-    if (clockEl) clockEl.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const tab = state.ui.activeTab || 'pet';
+    const petInfo = window.CareerPet.getProgressInfo(state.pet);
+    const isPinch = getOverduePendingEvents().length > 0;
+    const pendingCount = getPendingEventsSortedAsc().length;
 
-    const body = document.getElementById('mobileBody');
-    const titleEl = document.getElementById('mobileTitle');
-    const subEl = document.getElementById('mobileSub');
-
-    const titleMap = {
-      swipe: ['👆 提出スワイプ', '右スワイプで提出済 → 企業フォルダ自動反映'],
-      folders: ['📂 企業フォルダ', '夏インターン・説明会の締切を企業ごとに網羅'],
-      deadlines: ['🔥 直近締切', '全企業の未提出締切を早い順に表示'],
-      es: ['✍️ ES・メモ', '移動中の見直し・コピー・編集'],
-      calendar: ['📅 カレンダー・同期', `${state.auth.email}・GitHub自動更新ON`]
+    const titles = {
+      folders: ['企業フォルダ', '夏インターン・説明会の締切を網羅'],
+      swipe: ['締切＆スワイプ', '右スワイプで提出済 → フォルダ＆育成UP'],
+      pet: [`${state.pet.name}（Lv.${petInfo.stage.level}）`, petInfo.isMax ? '最終進化に到達！' : `次の進化まであと ${petInfo.remain} EXP`],
+      es: ['ES・メモ', '提出済にするとキャリっち +50 EXP'],
+      sync: ['Gmail同期・予定', 'PC⇔iPhoneデータ同期＆カレンダー']
     };
-    const meta = titleMap[state.ui.mobileTab] || ['キャリパス29', '29卒 就活管理'];
-    titleEl.textContent = meta[0];
-    subEl.textContent = meta[1];
+    const [mt, ms] = titles[tab] || titles.pet;
+    document.getElementById('mobileTitle').textContent = mt;
+    document.getElementById('mobileSub').textContent = ms;
 
-    if (state.ui.mobileTab === 'swipe') {
-      const deck = getSwipeDeck();
-      const top = deck[0];
-      const lastRef = (state.swipeSession.recentReflected || [])[0];
-      const skippedCnt = (state.swipeSession.skippedIds || []).filter((id) => {
-        const ev = state.events.find((x) => x.id === id);
-        return ev && !ev.done;
-      }).length;
-
-      body.innerHTML = `
-        ${
-          deck.length
-            ? `
-          <div class="flex items-center justify-between mb-2">
-            <span class="badge badge-orange" style="font-size:13px;">残り ${deck.length}枚（直近順）</span>
-            ${skippedCnt > 0 ? `<button type="button" class="btn btn-white btn-sm" style="padding:4px 9px;font-size:12px;" data-action="reset-skipped-swipe">スキップ戻す(${skippedCnt})</button>` : '<span style="font-size:12px;color:var(--ink-muted);font-weight:700;">指で左右にスワイプ</span>'}
-          </div>
-          <div class="swipe-stack" style="height:335px;">
-            ${deck
-              .slice(0, 2)
-              .reverse()
-              .map((ev, rIdx, arr) => {
-                const pos = arr.length - 1 - rIdx;
-                const comp = getCompany(ev.companyId);
-                const info = getTimeDiffInfo(ev.dateTime);
-                return `
-                  <article ${pos === 0 ? `id="mobileSwipeCard" data-event-id="${esc(ev.id)}"` : ''} class="swipe-card ${pos === 0 ? 'is-top' : 'is-next'}" style="padding:18px;">
-                    ${pos === 0 ? '<div id="stampYes" class="swipe-stamp stamp-yes" style="font-size:18px;top:14px;left:12px;">✅ 提出済！</div><div id="stampNo" class="swipe-stamp stamp-no" style="font-size:18px;top:14px;right:12px;">⏳ 未提出</div>' : ''}
-                    <div>
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="badge ${getTypeBadgeClass(ev.type)}" style="font-size:12.5px;">${esc(ev.type)}</span>
-                        ${comp ? `<span class="rank-pill rank-${esc(comp.rank)}" style="width:26px;height:26px;font-size:12px;">${esc(comp.rank)}</span>` : ''}
-                      </div>
-                      <div style="font-size:14.5px;font-weight:800;color:var(--blue-dark);margin-top:8px;">📂 ${esc(comp ? comp.name : '')}</div>
-                      <div style="font-size:19px;font-weight:900;line-height:1.3;margin-top:3px;">${esc(ev.title)}</div>
-                    </div>
-                    <div style="background:${info.isUrgent ? 'var(--red-soft)' : 'var(--bg-page)'};border:1.5px solid ${info.isUrgent ? 'var(--red-border)' : 'var(--border)'};border-radius:14px;padding:12px;text-align:center;">
-                      <div class="mono" style="font-size:25px;font-weight:900;color:${info.isUrgent ? 'var(--red)' : 'var(--ink-strong)'};">${esc(info.shortLabel)}</div>
-                      <div class="mono" style="font-size:13.5px;font-weight:800;color:var(--ink-body);margin-top:2px;">📅 ${esc(formatDateJP(ev.dateTime))}</div>
-                    </div>
-                    <div class="flex justify-between" style="font-size:12.5px;font-weight:900;">
-                      <span style="color:var(--red);">👈 左：未提出</span>
-                      <span style="color:var(--green);">右：提出済 👉</span>
-                    </div>
-                  </article>
-                `;
-              })
-              .join('')}
-          </div>
-          <div class="swipe-controls" style="margin-top:14px;gap:16px;">
-            <button type="button" class="swipe-round-btn swipe-btn-no" style="width:66px;height:66px;" data-action="swipe-btn-no"><span style="font-size:22px;line-height:1;">✕</span><span style="font-size:10.5px;font-weight:900;">未提出</span></button>
-            <button type="button" class="swipe-round-btn swipe-btn-undo" style="width:48px;height:48px;" data-action="swipe-undo"><span style="font-size:18px;line-height:1;">↩</span></button>
-            <button type="button" class="swipe-round-btn swipe-btn-yes" style="width:66px;height:66px;" data-action="swipe-btn-yes"><span style="font-size:24px;line-height:1;">✓</span><span style="font-size:10.5px;font-weight:900;">提出済</span></button>
-          </div>
-        `
-            : `
-          <div class="card card-pad" style="text-align:center;padding:30px 18px;">
-            <div style="font-size:44px;">🎉</div>
-            <div style="font-size:19px;font-weight:900;margin:8px 0;">チェック完了！</div>
-            <p style="font-size:13.5px;color:var(--ink-body);margin:0 0 14px;">提出済みにした締切は各企業フォルダへ反映されました。</p>
-            ${skippedCnt > 0 ? `<button type="button" class="btn btn-orange btn-sm w-full mb-2" data-action="reset-skipped-swipe">🔄 未提出（${skippedCnt}件）をもう一度確認</button>` : ''}
-            <button type="button" class="btn btn-blue btn-sm w-full" data-mobile-tab="folders">📂 企業フォルダで結果を見る</button>
-          </div>
-        `
-        }
-        ${
-          lastRef
-            ? `
-          <div class="card" style="margin-top:14px;padding:12px 14px;border-color:var(--green-border);background:var(--green-soft);display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div style="min-width:0;">
-              <div style="font-size:12px;font-weight:900;color:var(--green);">✅ フォルダへ自動反映済</div>
-              <div class="truncate" style="font-size:13.5px;font-weight:900;">${esc(lastRef.companyName)}｜${esc(lastRef.title)}</div>
-            </div>
-            <button type="button" class="btn btn-white btn-sm" style="flex-shrink:0;" data-action="mobile-open-folder" data-id="${esc(lastRef.companyId)}">開く →</button>
-          </div>
-        `
-            : ''
-        }
-      `;
-      attachSwipePhysics(document.getElementById('mobileSwipeCard'));
-    } else if (state.ui.mobileTab === 'folders') {
-      const openComp = state.ui.openFolderId ? getCompany(state.ui.openFolderId) : null;
-      if (openComp) {
-        const allEvs = getAllEventsSortedAsc().filter((e) => e.companyId === openComp.id);
-        const pending = allEvs.filter((e) => !e.done);
-        const done = allEvs.filter((e) => e.done);
-        const pct = allEvs.length ? Math.round((done.length / allEvs.length) * 100) : 0;
-        const qS = encodeURIComponent(`${openComp.name} 2029年卒 夏インターン 締切`);
-        const qM = encodeURIComponent(`${openComp.name} 29卒 説明会 インターン`);
-
-        titleEl.textContent = `📂 ${openComp.name}`;
-        subEl.textContent = `提出済 ${done.length} / ${allEvs.length}件（${pct}%）`;
-
-        body.innerHTML = `
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <button type="button" class="btn btn-white btn-sm" data-action="close-folder">◀ フォルダ一覧</button>
-            <button type="button" class="btn btn-blue btn-sm" data-action="open-add-event" data-company-id="${esc(openComp.id)}">＋ 締切追加</button>
-          </div>
-
-          <div class="card mb-3" style="padding:14px;">
-            <div class="flex items-center justify-between mb-1.5" style="font-size:14px;font-weight:900;">
-              <span>提出達成率</span>
-              <span class="mono" style="color:var(--green);">${done.length} / ${allEvs.length}件 (${pct}%)</span>
-            </div>
-            <div class="progress-track" style="height:10px;"><div class="progress-fill" style="width:${pct}%;"></div></div>
-            <div class="flex gap-2 wrap mt-3">
-              <a class="btn btn-white btn-sm" style="flex:1;" href="https://www.google.com/search?q=${qS}" target="_blank" rel="noopener">🔍 夏インターン ↗</a>
-              <a class="btn btn-white btn-sm" style="flex:1;" href="https://www.google.com/search?q=${qM}" target="_blank" rel="noopener">🔍 説明会 ↗</a>
-            </div>
-          </div>
-
-          <div style="font-size:14.5px;font-weight:900;color:var(--red-dark);margin:0 0 8px;">🔴 未提出の締切 (${pending.length})</div>
-          <div class="flex-col gap-2 mb-4">
-            ${
-              pending.length
-                ? pending
-                    .map((ev) => {
-                      const info = getTimeDiffInfo(ev.dateTime);
-                      return `
-                    <div class="card" style="padding:12px;border-left:5px solid ${info.isUrgent ? 'var(--red)' : 'var(--blue)'};">
-                      <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="badge ${getTypeBadgeClass(ev.type)}" style="font-size:12px;">${esc(ev.type)}</span>
-                        <strong class="mono" style="font-size:14px;color:${info.isUrgent ? 'var(--red)' : 'var(--ink-strong)'};">${esc(info.shortLabel)}</strong>
-                      </div>
-                      <div style="font-size:15px;font-weight:900;">${esc(ev.title)}</div>
-                      <div style="font-size:12.5px;color:var(--ink-muted);margin:3px 0 8px;">📅 ${esc(formatDateJP(ev.dateTime))}</div>
-                      <div class="flex gap-2">
-                        <button type="button" class="btn btn-green btn-sm" style="flex:1;" data-action="toggle-event-done-btn" data-id="${esc(ev.id)}">✅ 提出済にする</button>
-                        <a class="btn btn-white btn-sm" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener">📅 ↗</a>
-                      </div>
-                    </div>
-                  `;
-                    })
-                    .join('')
-                : '<div class="card" style="padding:14px;text-align:center;font-size:13.5px;font-weight:800;color:var(--green);background:var(--green-soft);">🎉 すべて提出済みです！</div>'
-            }
-          </div>
-
-          <div style="font-size:14.5px;font-weight:900;color:var(--green);margin:0 0 8px;">✅ 提出済・スワイプ反映 (${done.length})</div>
-          <div class="flex-col gap-2 mb-4">
-            ${
-              done.length
-                ? done
-                    .map(
-                      (ev) => `
-                  <div class="card" style="padding:12px;border-color:var(--green-border);background:var(--green-soft);">
-                    <div class="flex items-center justify-between gap-2 mb-1">
-                      <span class="badge badge-green" style="font-size:11.5px;">${ev.submittedVia === 'swipe' ? '👆 スワイプ反映' : '✅ 提出済'}</span>
-                      <button type="button" class="btn btn-white btn-sm" style="padding:3px 8px;font-size:11.5px;" data-action="toggle-event-done-btn" data-id="${esc(ev.id)}">未提出へ戻す</button>
-                    </div>
-                    <div style="font-size:14.5px;font-weight:900;text-decoration:line-through;opacity:0.8;">${esc(ev.title)}</div>
-                  </div>
-                `
-                    )
-                    .join('')
-                : '<div style="font-size:13px;color:var(--ink-muted);padding:8px 0;">右スワイプで提出済にするとここに自動反映されます。</div>'
-            }
-          </div>
-
-          <div class="card" style="padding:12px;">
-            <label class="field">
-              <span class="field-label">📝 企業メモ（自動保存）</span>
-              <textarea class="textarea" rows="4" style="font-size:14px;" data-company-field="memo" data-id="${esc(openComp.id)}">${esc(openComp.memo || '')}</textarea>
-            </label>
-          </div>
-        `;
-      } else {
-        body.innerHTML = `
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <strong style="font-size:15px;font-weight:900;">全 ${state.companies.length} 社フォルダ</strong>
-            <button type="button" class="btn btn-blue btn-sm" data-action="open-add-company">＋ 新規フォルダ</button>
-          </div>
-          <div class="flex-col gap-3">
-            ${state.companies
-              .map((c) => {
-                const evs = getAllEventsSortedAsc().filter((e) => e.companyId === c.id);
-                const done = evs.filter((e) => e.done).length;
-                const pct = evs.length ? Math.round((done / evs.length) * 100) : 0;
-                const next = evs.find((e) => !e.done);
-                return `
-                  <button type="button" class="card w-full" style="padding:15px;text-align:left;" data-action="mobile-open-folder" data-id="${esc(c.id)}">
-                    <div class="flex items-center justify-between gap-2 mb-2">
-                      <strong style="font-size:17px;font-weight:900;" class="truncate">📂 ${esc(c.name)}</strong>
-                      <span class="rank-pill rank-${esc(c.rank)}" style="width:28px;height:28px;font-size:13px;">${esc(c.rank)}</span>
-                    </div>
-                    <div class="flex items-center justify-between mb-1.5" style="font-size:13.5px;font-weight:800;">
-                      <span style="color:var(--ink-body);">提出進捗</span>
-                      <span class="mono" style="color:var(--green);">${done} / ${evs.length}件 (${pct}%)</span>
-                    </div>
-                    <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
-                    ${
-                      next
-                        ? `<div style="margin-top:8px;font-size:12.5px;font-weight:800;color:${getTimeDiffInfo(next.dateTime).isUrgent ? 'var(--red)' : 'var(--blue-dark)'};" class="truncate">次：${esc(getTimeDiffInfo(next.dateTime).shortLabel)} ・ ${esc(next.title)}</div>`
-                        : '<div style="margin-top:8px;font-size:12.5px;font-weight:800;color:var(--green);">🎉 すべて提出済み！</div>'
-                    }
-                  </button>
-                `;
-              })
-              .join('')}
-          </div>
-        `;
-      }
-    } else if (state.ui.mobileTab === 'deadlines') {
-      const pending = getPendingEventsSortedAsc();
-      body.innerHTML = `
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <strong style="font-size:15px;font-weight:900;">未提出 ${pending.length}件（早い順）</strong>
-          <button type="button" class="btn btn-blue btn-sm" data-action="open-add-event">＋ 締切追加</button>
-        </div>
-        <div class="flex-col gap-2.5">
-          ${
-            pending.length
-              ? pending
-                  .map((ev) => {
-                    const c = getCompany(ev.companyId);
-                    const info = getTimeDiffInfo(ev.dateTime);
-                    return `
-                  <div class="card" style="padding:13px;border-left:6px solid ${info.isUrgent ? 'var(--red)' : info.isSoon ? 'var(--orange)' : 'var(--blue)'};">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="badge ${getTypeBadgeClass(ev.type)}" style="font-size:12px;">${esc(ev.type)}</span>
-                      <strong class="mono" style="font-size:15px;color:${info.isUrgent ? 'var(--red)' : 'var(--ink-strong)'};">${esc(info.shortLabel)}</strong>
-                    </div>
-                    <div style="font-size:14px;font-weight:800;color:var(--blue-dark);margin-top:5px;">📂 ${esc(c ? c.name : '')}</div>
-                    <div style="font-size:16px;font-weight:900;line-height:1.35;margin-top:2px;">${esc(ev.title)}</div>
-                    <div style="font-size:12.5px;color:var(--ink-muted);margin:4px 0 9px;">📅 ${esc(formatDateJP(ev.dateTime))}</div>
-                    <div class="flex gap-2">
-                      <button type="button" class="btn btn-green btn-sm" style="flex:1;" data-action="toggle-event-done-btn" data-id="${esc(ev.id)}">✅ 提出済にする</button>
-                      <a class="btn btn-white btn-sm" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener">📅 ↗</a>
-                    </div>
-                  </div>
-                `;
-                  })
-                  .join('')
-              : '<div class="card card-pad" style="text-align:center;font-weight:900;color:var(--green);">🎉 未提出の締切はありません！</div>'
-          }
-        </div>
-      `;
-    } else if (state.ui.mobileTab === 'es') {
-      const sel = state.esList.find((e) => e.id === state.ui.selectedEsId) || state.esList[0] || null;
-      body.innerHTML = `
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <strong style="font-size:15px;font-weight:900;">ES確認・コピー</strong>
-          <button type="button" class="btn btn-green btn-sm" data-action="open-add-es">＋ 新規ES</button>
-        </div>
-        <select id="mobileEsSelector" class="select w-full mb-3" style="font-size:14.5px;font-weight:800;">
-          ${state.esList.map((es) => `<option value="${esc(es.id)}" ${sel && sel.id === es.id ? 'selected' : ''}>${esc((getCompany(es.companyId) || {}).name || '')}｜${esc(es.title)}</option>`).join('')}
-        </select>
-        ${
-          sel
-            ? sel.questions
-                .map(
-                  (q, i) => `
-              <div class="card mb-3" style="padding:14px;">
-                <div class="flex items-center justify-between gap-2 mb-1.5">
-                  <span class="badge badge-blue" style="font-size:12.5px;">Q${i + 1} (${q.answer.replace(/\s/g, '').length}/${q.limit}字)</span>
-                  <button type="button" class="btn btn-white btn-sm" data-copy="${esc(q.answer)}" data-copy-label="Q${i + 1}をコピーしました">コピー</button>
-                </div>
-                <div style="font-size:14px;font-weight:900;margin-bottom:6px;">${esc(q.prompt)}</div>
-                <textarea class="textarea" rows="5" style="font-size:14.5px;" data-es-q-field="answer" data-es-id="${esc(sel.id)}" data-q-id="${esc(q.id)}">${esc(q.answer)}</textarea>
-              </div>
-            `
-                )
-                .join('')
-            : ''
-        }
-      `;
-    } else {
-      body.innerHTML = `
-        <div class="card mb-3" style="padding:14px;border-color:var(--blue-border);background:var(--blue-soft);">
-          <div style="font-size:15px;font-weight:900;color:var(--blue-dark);margin-bottom:4px;">🔄 GitHub 自動アップデート連携</div>
-          <div class="mono" style="font-size:12.5px;font-weight:800;color:var(--ink-body);margin-bottom:8px;">現在：${esc(currentBuildInfo.version)}</div>
-          <button type="button" class="btn btn-blue btn-sm w-full" data-action="check-github-update">🔄 今すぐGitHub最新版をチェック</button>
-        </div>
-
-        <div class="card mb-3" style="padding:14px;">
-          <div style="font-size:15px;font-weight:900;margin-bottom:6px;">📅 Googleカレンダー ＆ 決定登録</div>
-          <div style="font-size:13px;color:var(--ink-body);margin-bottom:10px;">${esc(state.auth.email)} と同期中</div>
-          <div class="flex-col gap-2">
-            <button type="button" class="btn btn-amber btn-sm w-full" data-action="open-confirm-decision">🎉 Web面談・インターン決定を登録</button>
-            <button type="button" class="btn btn-white btn-sm w-full" data-action="export-all-ics">📅 全予定をiPhoneカレンダー(.ics)</button>
-            <button type="button" class="btn btn-red btn-sm w-full" data-action="test-push-default">🔔 iPhone通知テスト</button>
-          </div>
-        </div>
-
-        <div class="flex-col gap-2">
-          ${getAllEventsSortedAsc()
-            .slice(0, 6)
-            .map((ev) => `
-              <div class="card" style="padding:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <div class="min-w-0">
-                  <div style="font-size:13.5px;font-weight:900;" class="truncate">${ev.done ? '✅ ' : ''}${esc((getCompany(ev.companyId) || {}).name || '')}｜${esc(ev.title)}</div>
-                  <div style="font-size:12px;color:var(--ink-muted);">${esc(formatDateJP(ev.dateTime))}</div>
-                </div>
-                <a href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener" style="font-size:13px;font-weight:800;white-space:nowrap;">開く ↗</a>
-              </div>
-            `)
-            .join('')}
-        </div>
-      `;
+    const clock = document.getElementById('iosClock');
+    if (clock) {
+      const now = new Date();
+      clock.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     }
 
-    const deckCnt = getSwipeDeck().length;
-    const pendingCnt = getPendingEventsSortedAsc().length;
-    const tabs = [
-      { id: 'swipe', icon: '👆', label: 'スワイプ', badge: deckCnt },
-      { id: 'folders', icon: '📂', label: 'フォルダ', badge: 0 },
-      { id: 'deadlines', icon: '🔥', label: '直近締切', badge: pendingCnt },
-      { id: 'es', icon: '✍️', label: 'ES', badge: 0 },
-      { id: 'calendar', icon: '📅', label: '予定・同期', badge: 0 }
-    ];
-    document.getElementById('mobileBottomNav').innerHTML = tabs
-      .map(
-        (t) => `
-        <button type="button" class="mobile-tab ${state.ui.mobileTab === t.id ? 'active' : ''}" data-mobile-tab="${t.id}">
-          <span style="font-size:19px;line-height:1;">${t.icon}</span>
-          <span>${t.label}</span>
-          ${t.badge > 0 ? `<span class="mobile-tab-badge">${t.badge}</span>` : ''}
+    const body = document.getElementById('mobileBody');
+    if (tab === 'folders') body.innerHTML = viewFolders(true);
+    else if (tab === 'swipe') body.innerHTML = viewSwipeAndDeadlines(true);
+    else if (tab === 'pet') body.innerHTML = viewPet(true);
+    else if (tab === 'es') body.innerHTML = viewES(true);
+    else body.innerHTML = viewSyncAndCalendar(true);
+
+    const nav = document.getElementById('mobileBottomNav');
+    nav.innerHTML = TABS.map((t) => {
+      const act = tab === t.id;
+      if (t.isCenter) {
+        return `
+          <button type="button" class="mobile-tab mobile-tab-center ${act ? 'active' : ''}" data-tab="pet" style="--tab-color:${t.color};">
+            <span class="mobile-pet-lvl-pill">Lv.${petInfo.stage.level}</span>
+            <span class="mobile-pet-orb">
+              ${window.CareerPet.renderCreatureSvg(petInfo.stage.id, { size: 46, accessory: state.pet.equippedAccessory, isPinch })}
+            </span>
+            <span style="margin-top:2px;color:${act ? t.color : 'var(--ink-black)'};">${esc(t.label)}</span>
+          </button>
+        `;
+      }
+      const badge = t.id === 'swipe' && pendingCount > 0 ? `<span class="mobile-tab-badge">${pendingCount}</span>` : '';
+      return `
+        <button type="button" class="mobile-tab ${act ? 'active' : ''}" data-tab="${t.id}" style="--tab-color:${t.color};">
+          ${badge}
+          <span style="font-size:20px;line-height:1.1;">${t.icon}</span>
+          <span>${esc(t.label)}</span>
         </button>
-      `
-      )
-      .join('');
+      `;
+    }).join('');
   }
 
-  // ---------- Modals ----------
+  // =========================================================
+  // MODALS (Gmail Login, Paste Sync Code, Add Company/Event/ES, Decision, Settings)
+  // =========================================================
   function openModal(html) {
-    const r = document.getElementById('modalRoot');
-    r.innerHTML = `<div class="modal-dialog">${html}</div>`;
-    r.classList.remove('hidden');
+    const root = document.getElementById('modalRoot');
+    root.classList.remove('hidden');
+    root.innerHTML = `<div class="modal-dialog">${html}</div>`;
   }
 
   function closeModal() {
-    const r = document.getElementById('modalRoot');
-    r.classList.add('hidden');
-    r.innerHTML = '';
+    const root = document.getElementById('modalRoot');
+    root.classList.add('hidden');
+    root.innerHTML = '';
+  }
+
+  function openGmailLoginModal() {
+    const cid = window.CareerSync.getClientId();
+    const origin = window.location.origin;
+    const shareUrl = window.CareerSync.buildIphoneConfigLink();
+    openModal(`
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">☁️ Gmailログイン ＆ PC⇔iPhone同期</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
+      </div>
+
+      ${cid ? `
+        <div class="sakurai-card card-pad-sm mb-3" style="background:var(--green-soft);border-color:var(--green);">
+          <div style="font-size:14px;font-weight:900;color:var(--green-dark);margin-bottom:8px;">✅ Googleログイン準備OK！</div>
+          <button type="button" class="google-login-btn" data-action="run-google-login">
+            <span>G</span><span>Google（Gmail）アカウントを選択してログイン</span>
+          </button>
+          <button type="button" class="sbtn sbtn-sm w-full mt-2" data-action="copy-iphone-gclient-link">
+            📱 iPhone用ワンタップ設定リンクをコピー
+          </button>
+        </div>
+      ` : ''}
+
+      <div class="sakurai-card card-pad-sm mb-3" style="background:var(--indigo-soft);border-color:var(--indigo-border);">
+        <div style="font-size:14px;font-weight:900;color:var(--indigo-dark);margin-bottom:6px;">
+          初回のみ：無料Google OAuth クライアントIDを設定（約2分）
+        </div>
+        <ol style="margin:0 0 10px 18px;padding:0;font-size:13px;font-weight:700;color:var(--ink-body);line-height:1.7;">
+          <li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Cloud</a> で <strong>Google Drive API</strong>（必要なら Calendar API）を有効化</li>
+          <li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">認証情報</a> →「OAuth クライアント ID（ウェブアプリ）」を作成し、承認済みJS生成元に下記を登録：
+            <div class="flex gap-1 items-center mt-1">
+              <code style="background:#fff;padding:3px 8px;border-radius:6px;border:1px solid var(--border);font-size:12px;">${esc(origin)}</code>
+              <button type="button" class="sbtn sbtn-sm" data-action="copy-origin">コピー</button>
+            </div>
+          </li>
+          <li>発行された <code>xxxx.apps.googleusercontent.com</code> を下に貼って保存！</li>
+        </ol>
+        <div class="field">
+          <label>Google OAuth クライアントID</label>
+          <input class="input mono" id="inputGoogleClientId" value="${esc(cid)}" placeholder="123456789-xxxx.apps.googleusercontent.com" />
+        </div>
+        <button type="button" class="sbtn sbtn-indigo w-full mt-2" data-action="save-and-google-login">
+          保存してGoogleでログイン
+        </button>
+      </div>
+
+      <div class="sakurai-card card-pad-sm">
+        <div style="font-size:13.5px;font-weight:900;margin-bottom:6px;">⚡ 設定なしで今すぐPC⇔iPhoneへデータを移す</div>
+        <p style="margin:0 0 8px;font-size:12.5px;color:var(--ink-body);">同期コードをコピーしてLINEやメモ経由でもう1台の端末に貼るだけで、企業・ES・キャリっちを即同期できます。</p>
+        <div class="flex gap-2">
+          <button type="button" class="sbtn sbtn-sm" style="flex:1;" data-action="copy-sync-code">📤 コードをコピー</button>
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" style="flex:1;" data-action="open-paste-sync-code">📥 コードを貼る</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function openPasteSyncCodeModal() {
+    openModal(`
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">📥 同期コードを貼ってデータ復元</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
+      </div>
+      <p style="margin:0 0 10px;font-size:14px;font-weight:700;color:var(--ink-body);">
+        もう一方の端末（PC / iPhone）でコピーした <code>CP29:...</code> コードを貼り付けてください。
+      </p>
+      <textarea class="textarea mono" id="inputSyncCodePaste" style="min-height:110px;font-size:12.5px;" placeholder="CP29:... を貼り付け"></textarea>
+      <div class="flex justify-end gap-2 mt-3">
+        <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
+        <button type="button" class="sbtn sbtn-indigo" data-action="apply-sync-code">反映する</button>
+      </div>
+    `);
+  }
+
+  function openSettingsModal() {
+    const ver = currentBuildInfo ? currentBuildInfo.version : 'ローカル版';
+    openModal(`
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">⚙️ 設定・見やすさ・GitHub更新</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
+      </div>
+
+      <div class="flex-col gap-3">
+        <div class="sakurai-card card-pad-sm flex justify-between items-center gap-2">
+          <div>
+            <div style="font-size:15px;font-weight:900;">🔤 文字を大きくする（桜井UIアクセシビリティ）</div>
+            <div style="font-size:12.5px;color:var(--ink-muted);">画面全体の文字サイズをさらに見やすく拡大します</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" data-action="toggle-font-large" ${state.reminderSettings.fontLarge ? 'checked' : ''} />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="sakurai-card card-pad-sm flex justify-between items-center gap-2">
+          <div>
+            <div style="font-size:15px;font-weight:900;">🔊 操作サウンド（スワイプ・進化ファンファーレ）</div>
+            <div style="font-size:12.5px;color:var(--ink-muted);">ボタンやスワイプ時の気持ちいい効果音</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" data-action="toggle-se" ${state.reminderSettings.seEnabled ? 'checked' : ''} />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="sakurai-card card-pad-sm">
+          <div style="font-size:15px;font-weight:900;margin-bottom:6px;">🥚 キャリっちの名前を変える</div>
+          <div class="flex gap-2">
+            <input class="input" id="inputPetName" value="${esc(state.pet.name)}" maxlength="12" />
+            <button type="button" class="sbtn sbtn-sm sbtn-gold" data-action="save-pet-name">変更</button>
+          </div>
+        </div>
+
+        <div class="sakurai-card card-pad-sm">
+          <div style="font-size:15px;font-weight:900;margin-bottom:6px;">🔄 GitHub 自動アップデート（iPhone PWA）</div>
+          <div style="font-size:13px;color:var(--ink-body);margin-bottom:10px;">現在バージョン：<span class="mono">${esc(ver)}</span></div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="sbtn sbtn-sm sbtn-green" data-action="check-github-update">🔄 今すぐ最新版を確認</button>
+            <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-gmail-login">☁️ Gmail同期設定</button>
+            <button type="button" class="sbtn sbtn-sm" data-action="export-json">💾 JSONバックアップ</button>
+            <label class="sbtn sbtn-sm" style="cursor:pointer;">
+              📂 JSON復元
+              <input type="file" accept="application/json" data-action="import-json" style="display:none;" />
+            </label>
+          </div>
+        </div>
+      </div>
+    `);
   }
 
   function openAddCompanyModal() {
     openModal(`
-      <div class="flex items-center justify-between mb-3">
-        <h2 style="margin:0;font-size:21px;font-weight:900;">📂 新しい志望企業フォルダを作成</h2>
-        <button type="button" class="btn btn-white btn-sm" data-close-modal>✕</button>
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">📂 志望企業フォルダを作成</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
-      <form id="addCompanyForm" class="flex-col gap-3">
-        <label class="field"><span class="field-label">企業名 *</span><input name="name" required class="input" placeholder="例：株式会社サイバーエージェント" /></label>
+      <form id="formAddCompany" class="flex-col gap-3">
+        <div class="field"><label>企業名 *</label><input class="input" name="name" required placeholder="例：トヨタ自動車 / Google" /></div>
         <div class="form-grid">
-          <label class="field"><span class="field-label">業界</span><input name="industry" class="input" placeholder="例：IT・Web / コンサル" /></label>
-          <label class="field"><span class="field-label">志望度</span><select name="rank" class="select"><option value="S">S（第一志望群）</option><option value="A" selected>A（志望度高）</option><option value="B">B（検討中）</option><option value="C">C（情報収集）</option></select></label>
-        </div>
-        <div class="form-grid">
-          <label class="field"><span class="field-label">マイページURL（任意）</span><input name="mypageUrl" type="url" class="input" placeholder="https://..." /></label>
-          <label class="field"><span class="field-label">マイページID（任意）</span><input name="mypageId" class="input" placeholder="例：CA29-1029" /></label>
-        </div>
-        <label class="field"><span class="field-label">メモ（夏インターンや説明会の気づき）</span><textarea name="memo" rows="3" class="textarea"></textarea></label>
-        <div class="flex justify-between gap-2 mt-2">
-          <span></span>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-white" data-close-modal>キャンセル</button>
-            <button type="submit" class="btn btn-blue">フォルダを作成</button>
+          <div class="field"><label>業界</label><input class="input" name="industry" placeholder="例：IT / コンサル / メーカー" /></div>
+          <div class="field">
+            <label>志望度</label>
+            <select class="select" name="priority"><option value="S">S（第一志望群）</option><option value="A">A（本命）</option><option value="B">B（併願）</option></select>
           </div>
+        </div>
+        <div class="field"><label>採用ページURL（任意）</label><input class="input" name="url" placeholder="https://..." /></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
+          <button type="submit" class="sbtn sbtn-blue">作成（キャリっち +20 EXP）</button>
         </div>
       </form>
     `);
   }
 
-  function openAddEventModal(defaultCompanyId = '') {
+  function openAddEventModal(presetCompanyId = '') {
     openModal(`
-      <div class="flex items-center justify-between mb-3">
-        <h2 style="margin:0;font-size:21px;font-weight:900;">＋ 締切・説明会をフォルダへ追加</h2>
-        <button type="button" class="btn btn-white btn-sm" data-close-modal>✕</button>
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">🔥 締切・説明会を追加</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
-      <p style="margin:0 0 12px;font-size:14px;color:var(--ink-body);">追加すると「企業フォルダ」「直近締切」「スワイプ確認」「Googleカレンダー」へ自動反映されます。</p>
-      <form id="addEventForm" class="flex-col gap-3">
+      <form id="formAddEvent" class="flex-col gap-3">
         <div class="form-grid">
-          <label class="field">
-            <span class="field-label">格納先 企業フォルダ *</span>
-            <select name="companyId" class="select" required>
-              ${state.companies.map((c) => `<option value="${esc(c.id)}" ${c.id === (defaultCompanyId || state.ui.openFolderId) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+          <div class="field">
+            <label>企業フォルダ *</label>
+            <select class="select" name="companyId" required>
+              ${state.companies.map((c) => `<option value="${c.id}" ${c.id === presetCompanyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
             </select>
-          </label>
-          <label class="field">
-            <span class="field-label">種別 *</span>
-            <select name="type" class="select">
-              <option>夏インターンES</option>
-              <option>夏インターン締切</option>
-              <option>説明会締切</option>
-              <option>Webテスト締切</option>
-              <option>Web面談（決定）</option>
-              <option>インターン参加（決定）</option>
+          </div>
+          <div class="field">
+            <label>種別</label>
+            <select class="select" name="type">
+              <option value="夏インターンES">夏インターンES</option>
+              <option value="説明会締切">説明会締切</option>
+              <option value="夏インターン締切">夏インターン締切</option>
+              <option value="Webテスト締切">Webテスト締切</option>
             </select>
-          </label>
-        </div>
-        <label class="field"><span class="field-label">締切・イベント名 *</span><input name="title" required class="input" placeholder="例：29卒 夏インターン（3days）エントリー締切" /></label>
-        <label class="field"><span class="field-label">締切日時 *</span><input name="dateTime" type="datetime-local" required class="input" value="${esc(toDtLocal(offsetISO(22, 23, 59)))}" /></label>
-        <label class="field"><span class="field-label">提出場所 / オンライン形式</span><input name="location" class="input" placeholder="例：採用マイページ / Zoom" /></label>
-        <label class="field"><span class="field-label">メモ</span><textarea name="note" rows="2" class="textarea"></textarea></label>
-        <div class="flex justify-between gap-2 mt-2">
-          <span></span>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-white" data-close-modal>キャンセル</button>
-            <button type="submit" class="btn btn-blue">追加 ＆ カレンダー自動記入</button>
           </div>
+        </div>
+        <div class="field"><label>タイトル *</label><input class="input" name="title" required placeholder="例：夏インターン 1次ES提出締切" /></div>
+        <div class="form-grid">
+          <div class="field"><label>締切日時 *</label><input class="input" type="datetime-local" name="dateTime" value="${toDtLocal()}" required /></div>
+          <div class="field"><label>場所・提出先</label><input class="input" name="location" placeholder="マイページ / Zoom" /></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
+          <button type="submit" class="sbtn sbtn-red">追加する</button>
         </div>
       </form>
     `);
   }
 
-  function openConfirmDecisionModal(defaultCompanyId = '') {
+  function openConfirmDecisionModal() {
     openModal(`
-      <div class="flex items-center justify-between mb-3">
-        <h2 style="margin:0;font-size:21px;font-weight:900;">🎉 Web面談・インターン決定を登録</h2>
-        <button type="button" class="btn btn-white btn-sm" data-close-modal>✕</button>
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">🎉 Web面談・インターン決定を登録</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
-      <form id="confirmDecisionForm" class="flex-col gap-3">
+      <form id="formConfirmDecision" class="flex-col gap-3">
         <div class="form-grid">
-          <label class="field">
-            <span class="field-label">決定種別 *</span>
-            <select name="type" class="select">
-              <option value="Web面談（決定）">🎥 Web面談（決定）</option>
-              <option value="インターン参加（決定）">🏢 インターン参加（決定）</option>
-              <option value="最終面接（決定）">🏆 最終面接（決定）</option>
+          <div class="field">
+            <label>企業フォルダ *</label>
+            <select class="select" name="companyId" required>
+              ${state.companies.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
             </select>
-          </label>
-          <label class="field">
-            <span class="field-label">企業フォルダ *</span>
-            <select name="companyId" class="select">
-              ${state.companies.map((c) => `<option value="${esc(c.id)}" ${c.id === (defaultCompanyId || state.ui.openFolderId) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+          </div>
+          <div class="field">
+            <label>決定内容</label>
+            <select class="select" name="type">
+              <option value="Web面談（決定）">Web面談（決定）</option>
+              <option value="インターン（決定）">インターン（決定）</option>
             </select>
-          </label>
-        </div>
-        <label class="field"><span class="field-label">面談・インターン名 *</span><input name="title" required class="input" placeholder="例：現場エンジニア カジュアルWeb面談" /></label>
-        <div class="form-grid">
-          <label class="field"><span class="field-label">開始日時 *</span><input name="dateTime" type="datetime-local" required class="input" value="${esc(toDtLocal(offsetISO(48, 14, 0)))}" /></label>
-          <label class="field"><span class="field-label">終了日時 *</span><input name="endDateTime" type="datetime-local" required class="input" value="${esc(toDtLocal(offsetISO(48, 15, 0)))}" /></label>
-        </div>
-        <div class="form-grid">
-          <label class="field"><span class="field-label">Web会議URL</span><input name="url" type="url" class="input" placeholder="https://meet.google.com/..." /></label>
-          <label class="field"><span class="field-label">場所 / 形式</span><input name="location" class="input" value="オンライン（Zoom / Meet）" /></label>
-        </div>
-        <label style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--green-soft);border:1.5px solid var(--green-border);font-size:14px;font-weight:800;cursor:pointer;">
-          <input type="checkbox" name="syncGcal" checked style="width:17px;height:17px;accent-color:var(--green-bright);" />
-          <span>Googleカレンダー（${esc(state.auth.email)}）へ自動記入する</span>
-        </label>
-        <div class="flex justify-between gap-2 mt-1">
-          <span></span>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-white" data-close-modal>キャンセル</button>
-            <button type="submit" class="btn btn-amber">🎉 アプリ反映 ＆ カレンダー連携</button>
           </div>
+        </div>
+        <div class="field"><label>タイトル *</label><input class="input" name="title" required placeholder="例：【決定】1次Web面接 / 5days夏インターン" /></div>
+        <div class="form-grid">
+          <div class="field"><label>開始日時 *</label><input class="input" type="datetime-local" name="dateTime" value="${toDtLocal(offsetISO(72, 14, 0))}" required /></div>
+          <div class="field"><label>場所 / URL</label><input class="input" name="location" placeholder="Zoom / Google Meet" /></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
+          <button type="submit" class="sbtn sbtn-indigo">登録＆カレンダー同期（+80 EXP!）</button>
         </div>
       </form>
     `);
   }
 
-  function openAddEsModal(defaultCompanyId = '') {
+  function openAddEsModal() {
     openModal(`
-      <div class="flex items-center justify-between mb-3">
-        <h2 style="margin:0;font-size:21px;font-weight:900;">✍️ 新規ESを作成</h2>
-        <button type="button" class="btn btn-white btn-sm" data-close-modal>✕</button>
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="display-h2">✍️ 新しいESを作成</h2>
+        <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
-      <form id="addEsForm" class="flex-col gap-3">
-        <label class="field"><span class="field-label">対象企業フォルダ *</span><select name="companyId" class="select">${state.companies.map((c) => `<option value="${esc(c.id)}" ${c.id === defaultCompanyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label class="field"><span class="field-label">ESタイトル *</span><input name="title" required class="input" placeholder="例：29卒 夏インターン本応募ES" /></label>
-        <label class="field"><span class="field-label">提出締切 *</span><input name="deadline" type="datetime-local" required class="input" value="${esc(toDtLocal(offsetISO(72, 23, 59)))}" /></label>
-        <div class="flex justify-between gap-2 mt-2">
-          <span></span>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-white" data-close-modal>キャンセル</button>
-            <button type="submit" class="btn btn-green">作成（締切もフォルダへ自動登録）</button>
-          </div>
+      <form id="formAddEs" class="flex-col gap-3">
+        <div class="field">
+          <label>企業フォルダ</label>
+          <select class="select" name="companyId">
+            ${state.companies.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>ESタイトル *</label><input class="input" name="title" required placeholder="例：夏インターン本応募ES" /></div>
+        <div class="field"><label>設問1 *</label><input class="input" name="prompt" required placeholder="例：学生時代に最も力を入れたことは？" /></div>
+        <div class="field"><label>文字数上限</label><input class="input" type="number" name="limit" value="400" min="50" max="2000" /></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
+          <button type="submit" class="sbtn sbtn-green">作成する</button>
         </div>
       </form>
     `);
   }
 
-  function openProfileModal() {
-    const p = state.profile;
-    openModal(`
-      <div class="flex items-center justify-between mb-3">
-        <h2 style="margin:0;font-size:21px;font-weight:900;">⚙️ 設定・GitHub更新・Googleアカウント</h2>
-        <button type="button" class="btn btn-white btn-sm" data-close-modal>✕</button>
-      </div>
-
-      <!-- GitHub Auto-Update Card -->
-      <div style="background:var(--blue-soft);border:1.5px solid var(--blue-border);border-radius:14px;padding:14px;margin-bottom:16px;">
-        <div class="flex items-center justify-between gap-2 wrap mb-1">
-          <strong style="font-size:15px;color:var(--blue-dark);">🔄 GitHub 自動アップデート連携</strong>
-          <span class="badge badge-blue mono" style="font-size:12px;">${esc(currentBuildInfo.version)}</span>
-        </div>
-        <div style="font-size:13px;color:var(--ink-body);margin-bottom:10px;">
-          GitHub（<a href="https://github.com/takahashi-katsuaki/shukatsu-2029" target="_blank" rel="noopener">takahashi-katsuaki/shukatsu-2029</a>）の更新を自動検知してiPhoneアプリへ反映します。データは端末内に保持されます。
-        </div>
-        <div class="flex gap-2 wrap">
-          <button type="button" class="btn btn-blue btn-sm" data-action="check-github-update">🔄 今すぐ最新版をチェック</button>
-          <button type="button" class="btn btn-white btn-sm" data-action="export-json-backup">💾 データ書き出し(JSON)</button>
-          <label class="btn btn-white btn-sm" style="cursor:pointer;">
-            📂 データ復元(JSON)
-            <input id="importBackupInput" type="file" accept="application/json" class="hidden" />
-          </label>
-        </div>
-      </div>
-
-      <form id="profileModalForm" class="flex-col gap-3">
-        <label class="field"><span class="field-label">ログインGoogleアカウント（@gmail.com）</span><input name="email" type="email" required class="input" value="${esc(state.auth.email)}" /></label>
-        <div class="form-grid">
-          <label class="field"><span class="field-label">姓</span><input name="lastName" class="input" value="${esc(p.lastName)}" /></label>
-          <label class="field"><span class="field-label">名</span><input name="firstName" class="input" value="${esc(p.firstName)}" /></label>
-          <label class="field"><span class="field-label">大学名</span><input name="university" class="input" value="${esc(p.university)}" /></label>
-          <label class="field"><span class="field-label">学部・学科</span><input name="faculty" class="input" value="${esc(p.faculty)}" /></label>
-          <label class="field"><span class="field-label">電話番号</span><input name="phone" class="input" value="${esc(p.phone)}" /></label>
-          <label class="field"><span class="field-label">卒業予定</span><input name="graduationYear" class="input" value="${esc(p.graduationYear)}" /></label>
-        </div>
-        <label class="field"><span class="field-label">現住所</span><input name="address" class="input" value="${esc(p.address)}" /></label>
-        <div class="flex justify-between items-center mt-2 wrap gap-2">
-          <button type="button" class="btn btn-white btn-sm" style="color:var(--red);" data-action="reset-demo-data">サンプル初期化</button>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-white" data-close-modal>閉じる</button>
-            <button type="submit" class="btn btn-blue">保存して同期</button>
-          </div>
-        </div>
-      </form>
-    `);
-  }
-
-  function openInstallGuideModal() {
-    openModal(`
-      <div class="flex items-center justify-between mb-3">
-        <h2 style="margin:0;font-size:21px;font-weight:900;">📲 iPhone（PWA）＆ PC 導入ガイド</h2>
-        <button type="button" class="btn btn-white btn-sm" data-close-modal>✕</button>
-      </div>
-      <ol style="margin:0 0 16px;padding-left:22px;font-size:15px;color:var(--ink-body);line-height:1.85;">
-        <li>iPhoneの <strong>Safari</strong> で公開URLを開く</li>
-        <li>共有ボタン（□↑）→ <strong>「ホーム画面に追加」</strong> をタップ</li>
-        <li>アイコンから起動すると、指でのスワイプ提出チェック＆通知が使えます</li>
-      </ol>
-      <div class="flex justify-between"><button type="button" class="btn btn-amber btn-sm" data-action="export-all-ics">📅 .ics書き出し</button><button type="button" class="btn btn-blue btn-sm" data-close-modal>閉じる</button></div>
-    `);
-  }
-
-  // ---------- Master Render ----------
+  // =========================================================
+  // MASTER RENDER
+  // =========================================================
   function render() {
     renderUrgentRibbon();
     renderHeaderAndTabs();
-    if (state.ui.deviceMode === 'pc') {
-      const views = {
-        folders: viewFolders,
-        deadlines: viewDeadlines,
-        swipe: viewSwipeCheck,
-        es: viewES,
-        calendar: viewCalendar
-      };
-      document.getElementById('desktopStage').innerHTML = (views[state.ui.activeTab] || viewFolders)();
-      if (state.ui.activeTab === 'swipe') {
-        attachSwipePhysics(document.getElementById('activeSwipeCard'));
-      }
-    } else {
+
+    if (state.ui.deviceMode === 'mobile') {
       renderMobile();
+    } else {
+      const stage = document.getElementById('desktopStage');
+      const tab = state.ui.activeTab || 'pet';
+      if (tab === 'folders') stage.innerHTML = viewFolders(false);
+      else if (tab === 'swipe') stage.innerHTML = viewSwipeAndDeadlines(false);
+      else if (tab === 'pet') stage.innerHTML = viewPet(false);
+      else if (tab === 'es') stage.innerHTML = viewES(false);
+      else stage.innerHTML = viewSyncAndCalendar(false);
+    }
+
+    if (state.ui.activeTab === 'swipe' && state.ui.swipeSubMode === 'swipe') {
+      attachSwipePhysics();
+    } else {
+      activeDragCleanups.forEach((fn) => fn());
+      activeDragCleanups = [];
     }
   }
 
-  // ---------- Hover Help & Keyboard Support ----------
+  // =========================================================
+  // GLOBAL EVENT DELEGATION
+  // =========================================================
   document.addEventListener('mouseover', (e) => {
-    const el = e.target.closest('[data-help]');
-    if (el) {
-      const h = document.getElementById('sakuraiHelpText');
-      if (h) h.textContent = el.getAttribute('data-help');
+    const h = e.target.closest('[data-help]');
+    if (h) {
+      const el = document.getElementById('sakuraiHelpText');
+      if (el) el.textContent = h.getAttribute('data-help');
     }
   });
 
   document.addEventListener('keydown', (e) => {
-    const tag = (e.target && e.target.tagName) || '';
+    if (e.key === 'Escape') {
+      closeModal();
+      closeEvolutionFanfare();
+      return;
+    }
+    const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (!document.getElementById('modalRoot').classList.contains('hidden')) {
-      if (e.key === 'Escape') closeModal();
-      return;
-    }
-    if (state.ui.deviceMode === 'pc' && state.ui.activeTab === 'swipe') {
-      const card = document.getElementById('activeSwipeCard');
-      if (!card) return;
-      const evId = card.getAttribute('data-event-id');
-      if (e.key === 'ArrowRight') {
+    if (state.ui.activeTab === 'swipe' && state.ui.swipeSubMode === 'swipe') {
+      const topCard = document.querySelector('#swipeStack [data-is-top="1"]');
+      if (e.key === 'ArrowRight' && topCard) {
         e.preventDefault();
-        animateSwipeOut(card, 'submitted', evId);
-      } else if (e.key === 'ArrowLeft') {
+        animateSwipeOut(topCard, topCard.getAttribute('data-swipe-card'), 'submitted');
+      } else if (e.key === 'ArrowLeft' && topCard) {
         e.preventDefault();
-        animateSwipeOut(card, 'skipped', evId);
-      } else if (e.key === 'z' || e.key === 'Z') {
+        animateSwipeOut(topCard, topCard.getAttribute('data-swipe-card'), 'pending');
+      } else if (e.key.toLowerCase() === 'z') {
         undoLastSwipe();
       }
     }
   });
 
-  // ---------- Delegated Clicks ----------
   document.addEventListener('click', (e) => {
-    if (e.target.id === 'modalRoot') { closeModal(); return; }
-    const t = e.target.closest('button, [data-tab], [data-mode], [data-mobile-tab], [data-folder-rank], [data-deadline-done], [data-deadline-type], [data-select-es], [data-es-subtab], [data-close-modal], [data-copy]');
-    if (!t) return;
-
-    if (t.hasAttribute('data-close-modal')) { closeModal(); return; }
-    if (t.hasAttribute('data-copy')) { copyText(t.getAttribute('data-copy'), t.getAttribute('data-copy-label') || 'コピーしました'); return; }
-    if (t.hasAttribute('data-mode')) { state.ui.deviceMode = t.getAttribute('data-mode'); saveState(); render(); return; }
-    if (t.hasAttribute('data-mobile-tab')) { state.ui.mobileTab = t.getAttribute('data-mobile-tab'); saveState(); render(); return; }
-    if (t.hasAttribute('data-tab')) {
-      state.ui.activeTab = t.getAttribute('data-tab');
-      state.ui.deviceMode = 'pc';
-      if (state.ui.activeTab === 'folders') state.ui.openFolderId = null;
-      saveState();
-      render();
+    const tabBtn = e.target.closest('[data-tab]');
+    if (tabBtn) {
       playUiSound('select');
+      state.ui.activeTab = tabBtn.getAttribute('data-tab');
+      if (state.ui.activeTab !== 'folders') state.ui.openFolderId = null;
+      saveState({ skipCloudPush: true, keepTimestamp: true });
+      render();
       return;
     }
-    if (t.hasAttribute('data-folder-rank')) { state.ui.folderRankFilter = t.getAttribute('data-folder-rank'); saveState(); render(); return; }
-    if (t.hasAttribute('data-deadline-done')) { state.ui.deadlineShowDone = t.getAttribute('data-deadline-done') === 'true'; saveState(); render(); return; }
-    if (t.hasAttribute('data-deadline-type')) { state.ui.deadlineTypeFilter = t.getAttribute('data-deadline-type'); saveState(); render(); return; }
-    if (t.hasAttribute('data-select-es')) { state.ui.selectedEsId = t.getAttribute('data-select-es'); saveState(); render(); return; }
-    if (t.hasAttribute('data-es-subtab')) { state.ui.esSubTab = t.getAttribute('data-es-subtab'); saveState(); render(); return; }
 
-    const action = t.getAttribute('data-action');
-    const id = t.getAttribute('data-id');
-    if (!action) return;
-
-    switch (action) {
-      case 'open-folder':
-        state.ui.openFolderId = id;
-        state.ui.activeTab = 'folders';
-        if (window.innerWidth > 768) state.ui.deviceMode = 'pc';
-        else state.ui.mobileTab = 'folders';
-        saveState();
-        render();
-        playUiSound('select');
-        break;
-      case 'mobile-open-folder':
-        state.ui.openFolderId = id;
-        state.ui.mobileTab = 'folders';
-        saveState();
-        render();
-        playUiSound('select');
-        break;
-      case 'close-folder':
-        state.ui.openFolderId = null;
-        saveState();
-        render();
-        break;
-      case 'check-github-update':
-        checkForGitHubUpdate(true);
-        break;
-      case 'apply-github-update':
-        applyPendingGitHubUpdate();
-        break;
-      case 'export-json-backup': {
-        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-        const u = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = u;
-        a.download = `careerpath29_backup_${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(u);
-        showToast('バックアップ保存完了', 'JSONファイルを保存しました。PC・iPhone間の移行に使えます。', 'ok');
-        break;
-      }
-      case 'swipe-btn-yes': {
-        const card = document.getElementById('activeSwipeCard') || document.getElementById('mobileSwipeCard');
-        if (card) animateSwipeOut(card, 'submitted', card.getAttribute('data-event-id'));
-        break;
-      }
-      case 'swipe-btn-no': {
-        const card = document.getElementById('activeSwipeCard') || document.getElementById('mobileSwipeCard');
-        if (card) animateSwipeOut(card, 'skipped', card.getAttribute('data-event-id'));
-        break;
-      }
-      case 'swipe-undo':
-        undoLastSwipe();
-        break;
-      case 'reset-skipped-swipe':
-        state.swipeSession.skippedIds = [];
-        saveState();
-        render();
-        showToast('カードを戻しました', '未提出の締切をもう一度最初から確認できます。', 'info');
-        break;
-      case 'toggle-event-done-btn': {
-        const ev = state.events.find((x) => x.id === id);
-        if (ev) {
-          ev.done = !ev.done;
-          ev.submittedAt = ev.done ? new Date().toISOString() : null;
-          if (ev.done) {
-            const comp = getCompany(ev.companyId);
-            playUiSound('yes');
-            showToast('提出済にしました', `「${comp ? comp.name : ''}」フォルダへ反映しました。`, 'ok');
-          }
-          saveState();
-          render();
-        }
-        break;
-      }
-      case 'open-es':
-        if (id) state.ui.selectedEsId = id;
-        state.ui.activeTab = 'es';
-        state.ui.deviceMode = 'pc';
-        saveState();
-        render();
-        break;
-      case 'open-add-company': openAddCompanyModal(); break;
-      case 'open-add-event': openAddEventModal(t.getAttribute('data-company-id') || ''); break;
-      case 'open-confirm-decision': openConfirmDecisionModal(t.getAttribute('data-company-id') || ''); break;
-      case 'open-add-es': openAddEsModal(''); break;
-      case 'create-es-for-company': openAddEsModal(id); break;
-      case 'open-install-guide': openInstallGuideModal(); break;
-      case 'test-push-default': triggerPushDemo(); break;
-      case 'export-all-ics': downloadICS(getPendingEventsSortedAsc()); break;
-      case 'connect-gcal-oauth': {
-        const inp = document.getElementById('gcalClientIdInput');
-        connectGoogleCalendarOAuth(inp ? inp.value : '');
-        break;
-      }
-      case 'cal-prev':
-        state.ui.calMonth -= 1;
-        if (state.ui.calMonth < 0) { state.ui.calMonth = 11; state.ui.calYear -= 1; }
-        render();
-        break;
-      case 'cal-next':
-        state.ui.calMonth += 1;
-        if (state.ui.calMonth > 11) { state.ui.calMonth = 0; state.ui.calYear += 1; }
-        render();
-        break;
-      case 'cal-today':
-        state.ui.calYear = new Date().getFullYear();
-        state.ui.calMonth = new Date().getMonth();
-        render();
-        break;
-      case 'delete-company':
-        state.companies = state.companies.filter((c) => c.id !== id);
-        state.events = state.events.filter((ev) => ev.companyId !== id);
-        state.ui.openFolderId = null;
-        saveState();
-        render();
-        showToast('フォルダを削除しました', '一覧を更新しました。', 'info');
-        break;
-      case 'add-es-question': {
-        const es = state.esList.find((x) => x.id === id);
-        if (es) { es.questions.push({ id: uid('q'), prompt: '', limit: 400, answer: '' }); saveState(); render(); }
-        break;
-      }
-      case 'insert-template': {
-        const es = state.esList.find((x) => x.id === t.getAttribute('data-es-id'));
-        const q = es && es.questions.find((x) => x.id === t.getAttribute('data-q-id'));
-        if (q) {
-          q.answer = t.getAttribute('data-tpl') === 'gakuchika' ? state.profile.gakuchikaTemplate : state.profile.selfPrTemplate;
-          saveState();
-          render();
-          showToast('テンプレートを挿入しました', '志望企業に合わせて調整しましょう。', 'ok');
-        }
-        break;
-      }
-      case 'reset-demo-data':
-        try { localStorage.removeItem(STORAGE_KEY); } catch {}
-        state = createSeedState();
-        saveState();
-        closeModal();
-        render();
-        showToast('初期化完了', 'サンプルデータを復元しました。', 'ok');
-        break;
+    const modeBtn = e.target.closest('[data-mode]');
+    if (modeBtn) {
+      playUiSound('select');
+      state.ui.deviceMode = modeBtn.getAttribute('data-mode');
+      saveState({ skipCloudPush: true, keepTimestamp: true });
+      render();
+      return;
     }
-  });
 
-  // ---------- Form Submissions ----------
-  document.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (e.target.id === 'addCompanyForm') {
-      const fd = new FormData(e.target);
-      const c = {
-        id: uid('cmp'),
-        name: String(fd.get('name')).trim(),
-        industry: String(fd.get('industry') || 'IT・Web').trim(),
-        rank: String(fd.get('rank') || 'A'),
-        stage: '情報収集',
-        mypageUrl: String(fd.get('mypageUrl') || '').trim(),
-        mypageId: String(fd.get('mypageId') || '').trim(),
-        memo: String(fd.get('memo') || '').trim()
-      };
-      state.companies.unshift(c);
-      state.ui.openFolderId = c.id;
-      state.ui.activeTab = 'folders';
-      saveState();
-      closeModal();
+    const actEl = e.target.closest('[data-action]');
+    if (!actEl) {
+      if (e.target.id === 'modalRoot') closeModal();
+      if (e.target.id === 'evoRoot') closeEvolutionFanfare();
+      return;
+    }
+
+    const action = actEl.getAttribute('data-action');
+    if (action === 'close-modal') { closeModal(); return; }
+    if (action === 'close-evo') { closeEvolutionFanfare(); return; }
+    if (action === 'evo-goto-pet') {
+      closeEvolutionFanfare();
+      state.ui.activeTab = 'pet';
       render();
-      showToast('企業フォルダを作成しました', `「${c.name}」フォルダ内で夏インターンや説明会の締切を登録できます。`, 'ok');
-    } else if (e.target.id === 'addEventForm') {
-      const fd = new FormData(e.target);
-      const startIso = new Date(String(fd.get('dateTime'))).toISOString();
-      const ev = {
-        id: uid('evt'),
-        companyId: String(fd.get('companyId')),
-        type: String(fd.get('type')),
-        title: String(fd.get('title')).trim(),
-        dateTime: startIso,
-        endDateTime: addHoursISO(startIso, 1),
-        location: String(fd.get('location') || '').trim(),
-        url: '',
-        note: String(fd.get('note') || '').trim(),
-        done: false,
-        submittedAt: null,
-        submittedVia: null,
-        confirmed: String(fd.get('type')).includes('決定'),
-        gcalSynced: false
-      };
-      state.events.push(ev);
-      saveState();
-      closeModal();
-      await syncEventToGoogleCalendar(ev, '期限記入');
+      return;
+    }
+
+    if (action === 'goto-swipe-now') {
+      playUiSound('select');
+      state.ui.activeTab = 'swipe';
+      state.ui.swipeSubMode = 'swipe';
       render();
-    } else if (e.target.id === 'confirmDecisionForm') {
-      const fd = new FormData(e.target);
-      const cid = String(fd.get('companyId'));
-      const type = String(fd.get('type'));
-      const comp = getCompany(cid);
-      if (comp) comp.stage = type.includes('インターン') ? 'インターン参加確定' : 'Web面談確定';
-      const sIso = new Date(String(fd.get('dateTime'))).toISOString();
-      const eIso = fd.get('endDateTime') ? new Date(String(fd.get('endDateTime'))).toISOString() : addHoursISO(sIso, 1);
-      const ev = {
-        id: uid('evt'),
-        companyId: cid,
-        type,
-        title: String(fd.get('title')).trim(),
-        dateTime: sIso,
-        endDateTime: eIso,
-        location: String(fd.get('location') || '').trim(),
-        url: String(fd.get('url') || '').trim(),
-        note: '',
-        done: false,
-        confirmed: true,
-        gcalSynced: false
-      };
-      state.events.push(ev);
-      saveState();
-      closeModal();
-      if (fd.get('syncGcal')) await syncEventToGoogleCalendar(ev, '決定反映');
+      return;
+    }
+
+    if (action === 'set-swipe-submode') {
+      playUiSound('select');
+      state.ui.swipeSubMode = actEl.getAttribute('data-sub');
       render();
-    } else if (e.target.id === 'addEsForm') {
-      const fd = new FormData(e.target);
-      const dl = new Date(String(fd.get('deadline'))).toISOString();
-      const es = {
-        id: uid('es'),
-        companyId: String(fd.get('companyId')),
-        title: String(fd.get('title')).trim(),
-        status: '下書き',
-        deadline: dl,
-        memo: '',
-        questions: [{ id: uid('q'), prompt: '学生時代に力を入れたことを教えてください。', limit: 400, answer: '' }]
-      };
-      const ev = {
-        id: uid('evt'),
-        companyId: es.companyId,
-        type: '夏インターンES',
-        title: `${es.title} 提出締切`,
-        dateTime: dl,
-        endDateTime: addHoursISO(dl, 1),
-        location: '採用マイページ',
-        url: '',
-        note: 'ES作成から自動追加',
-        done: false,
-        esId: es.id,
-        gcalSynced: false
-      };
-      state.esList.unshift(es);
-      state.events.push(ev);
-      state.ui.selectedEsId = es.id;
-      state.ui.activeTab = 'es';
-      saveState();
-      closeModal();
-      await syncEventToGoogleCalendar(ev, '期限記入');
+      return;
+    }
+
+    if (action === 'set-pet-subtab') {
+      playUiSound('select');
+      state.ui.petSubTab = actEl.getAttribute('data-sub');
       render();
-    } else if (e.target.id === 'profileModalForm') {
-      const fd = new FormData(e.target);
-      state.auth.loggedIn = true;
-      state.auth.email = String(fd.get('email')).trim() || state.auth.email;
-      ['lastName', 'firstName', 'university', 'faculty', 'phone', 'graduationYear', 'address'].forEach((k) => {
-        state.profile[k] = String(fd.get(k) || '').trim();
+      return;
+    }
+
+    if (action === 'pet-tap') {
+      playUiSound('pet');
+      state.pet.mood = Math.min(100, Number(state.pet.mood || 80) + 5);
+      const msgs = [
+        'えへへ！なでてくれてありがとう！今日もがんばろう！',
+        '締切を1つクリアすると、ぼくすごく強くなるよ！',
+        'いっしょに29卒の夏インターン突破しようね！',
+        'わーい！ごきげんアップしたよ！'
+      ];
+      state.pet.lastActionText = msgs[Math.floor(Math.random() * msgs.length)];
+      petJustHappy = true;
+      petPopText = '❤️ ごきげんUP!';
+      saveState();
+      render();
+      setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1000);
+      return;
+    }
+
+    if (action === 'pet-feed') {
+      if (Number(state.pet.coins || 0) < 10) {
+        showToast('コインが足りません', '締切スワイプ提出やES提出でコインを集めよう！', 'info');
+        return;
+      }
+      state.pet.coins -= 10;
+      const reward = rewardPet({
+        exp: 15,
+        coins: 0,
+        mood: 15,
+        icon: '🍙',
+        label: 'ごほうびおやつをあげた！',
+        speech: 'もぐもぐ…おいしい！+15 EXP うれしいな！'
       });
+      playUiSound('yes');
       saveState();
-      closeModal();
       render();
-      showToast('保存しました', `${state.auth.email} のプロフィールを更新しました。`, 'ok');
+      showToast('🍙 おやつをあげました！', `キャリっち +${reward.expGain} EXP（残りコイン 🪙${state.pet.coins}）`, 'gold');
+      return;
+    }
+
+    if (action === 'pet-acc') {
+      const accId = actEl.getAttribute('data-acc');
+      const item = window.CareerPet.ACCESSORIES.find((a) => a.id === accId);
+      if (!item) return;
+      if (!Array.isArray(state.pet.ownedAccessories)) state.pet.ownedAccessories = ['none'];
+      if (state.pet.ownedAccessories.includes(accId)) {
+        state.pet.equippedAccessory = accId;
+        playUiSound('pet');
+        saveState();
+        render();
+        showToast('きせかえ完了！', `${item.emoji} ${item.name} をそうびしました`, 'gold');
+      } else {
+        if (state.pet.coins < item.price) {
+          showToast('コインが足りません', `あと 🪙${item.price - state.pet.coins} 必要です（提出で獲得できます）`, 'info');
+          return;
+        }
+        state.pet.coins -= item.price;
+        state.pet.ownedAccessories.push(accId);
+        state.pet.equippedAccessory = accId;
+        playUiSound('yes');
+        saveState();
+        render();
+        showToast('アイテム購入＆そうび！', `${item.emoji} ${item.name} をゲットしました！`, 'gold');
+      }
+      return;
+    }
+
+    if (action === 'open-folder' || action === 'jump-folder') {
+      playUiSound('select');
+      state.ui.activeTab = 'folders';
+      state.ui.openFolderId = actEl.getAttribute('data-company-id');
+      render();
+      return;
+    }
+
+    if (action === 'close-folder') {
+      state.ui.openFolderId = null;
+      render();
+      return;
+    }
+
+    if (action === 'delete-company') {
+      const cid = actEl.getAttribute('data-company-id');
+      state.companies = state.companies.filter((c) => c.id !== cid);
+      state.events = state.events.filter((ev) => ev.companyId !== cid);
+      state.esList = state.esList.filter((es) => es.companyId !== cid);
+      state.ui.openFolderId = null;
+      saveState();
+      render();
+      showToast('企業フォルダを削除しました', '関連する締切も整理しました', 'info');
+      return;
+    }
+
+    if (action === 'toggle-done') {
+      const ev = state.events.find((x) => x.id === actEl.getAttribute('data-event-id'));
+      if (!ev) return;
+      if (!ev.done) {
+        commitSwipeDecision(ev.id, 'submitted');
+      } else {
+        ev.done = false;
+        ev.submittedAt = null;
+        ev.submittedVia = null;
+        saveState();
+        render();
+      }
+      return;
+    }
+
+    if (action === 'swipe-btn-yes' || action === 'swipe-btn-no') {
+      const topCard = document.querySelector('#swipeStack [data-is-top="1"]');
+      if (topCard) {
+        animateSwipeOut(topCard, topCard.getAttribute('data-swipe-card'), action === 'swipe-btn-yes' ? 'submitted' : 'pending');
+      }
+      return;
+    }
+
+    if (action === 'swipe-undo') { undoLastSwipe(); return; }
+    if (action === 'reset-skipped') {
+      state.swipeSession.skippedIds = [];
+      saveState({ skipCloudPush: true, keepTimestamp: true });
+      render();
+      return;
+    }
+
+    if (action === 'select-es') {
+      state.ui.selectedEsId = actEl.getAttribute('data-es-id');
+      render();
+      return;
+    }
+
+    if (action === 'submit-es-reward') {
+      const es = state.esList.find((x) => x.id === actEl.getAttribute('data-es-id'));
+      if (!es) return;
+      es.status = '提出済';
+      if (!es.rewardedSubmit) {
+        es.rewardedSubmit = true;
+        const reward = rewardPet({
+          exp: 50,
+          coins: 30,
+          mood: 15,
+          intellect: 25,
+          esSubmit: true,
+          icon: '✍️',
+          label: `ES提出完了「${es.title}」`,
+          speech: 'ESを仕上げて提出できたね！ちせいがグンと伸びたよ！+50 EXP！'
+        });
+        playUiSound('yes');
+        showToast(`✍️ ES提出完了！キャリっち +${reward.expGain} EXP！`, 'ESちせい＋25 ＆ コイン+30 を獲得しました！', 'gold');
+      }
+      saveState();
+      render();
+      return;
+    }
+
+    if (action === 'add-es-question') {
+      const es = state.esList.find((x) => x.id === actEl.getAttribute('data-es-id'));
+      if (!es) return;
+      es.questions.push({ id: uid('q'), prompt: '新しい設問（例：自己PR・志望動機）', limit: 400, answer: '' });
+      saveState();
+      render();
+      return;
+    }
+
+    if (action === 'insert-template') {
+      const es = state.esList.find((x) => x.id === actEl.getAttribute('data-es-id'));
+      const q = es && es.questions.find((x) => x.id === actEl.getAttribute('data-q-id'));
+      if (!q) return;
+      q.answer = '【結論】私は〇〇の経験で△△という成果を出しました。\n【課題】当時、□□が原因で目標に届かない状況でした。\n【行動】そこで××の工夫を徹底し、周囲を巻き込んで改善しました。\n【結果】結果として数値が〇%向上し、この力を貴社のインターンでも活かしたいです。';
+      saveState();
+      render();
+      showToast('STAR型テンプレートを挿入しました', '自分の体験に書き換えて仕上げよう！', 'ok');
+      return;
+    }
+
+    if (action === 'copy-es-answer') {
+      const es = state.esList.find((x) => x.id === actEl.getAttribute('data-es-id'));
+      const q = es && es.questions.find((x) => x.id === actEl.getAttribute('data-q-id'));
+      if (q) copyText(q.answer || '', 'ES本文をコピーしました');
+      return;
+    }
+
+    if (action === 'cal-prev' || action === 'cal-next') {
+      let m = state.ui.calMonth + (action === 'cal-next' ? 1 : -1);
+      let y = state.ui.calYear;
+      if (m < 0) { m = 11; y--; }
+      if (m > 11) { m = 0; y++; }
+      state.ui.calMonth = m;
+      state.ui.calYear = y;
+      render();
+      return;
+    }
+
+    if (action === 'open-add-company') { openAddCompanyModal(); return; }
+    if (action === 'open-add-event') { openAddEventModal(actEl.getAttribute('data-company-id') || ''); return; }
+    if (action === 'open-confirm-decision') { openConfirmDecisionModal(); return; }
+    if (action === 'open-add-es') { openAddEsModal(); return; }
+    if (action === 'open-gmail-login') { openGmailLoginModal(); return; }
+    if (action === 'open-paste-sync-code') { openPasteSyncCodeModal(); return; }
+    if (action === 'export-ics') { downloadICS(getPendingEventsSortedAsc()); return; }
+
+    if (action === 'run-google-login') { handleGoogleLoginFlow(); return; }
+    if (action === 'save-and-google-login') {
+      const inp = document.getElementById('inputGoogleClientId');
+      const val = inp ? inp.value.trim() : '';
+      if (!val) {
+        showToast('Client IDを入力してください', 'xxxx.apps.googleusercontent.com の形式で入力します', 'urgent');
+        return;
+      }
+      window.CareerSync.setClientId(val);
+      handleGoogleLoginFlow(val);
+      return;
+    }
+    if (action === 'google-signout') {
+      window.CareerSync.signOut();
+      state.auth.loggedIn = false;
+      saveState({ skipCloudPush: true, keepTimestamp: true });
+      render();
+      showToast('ログアウトしました', 'データは端末内に安全に残っています', 'info');
+      return;
+    }
+    if (action === 'cloud-sync-now') { runCloudSync('auto', true); return; }
+    if (action === 'cloud-push-now') { runCloudSync('push', true); return; }
+    if (action === 'cloud-pull-now') { runCloudSync('pull', true); return; }
+    if (action === 'copy-origin') { copyText(window.location.origin, '承認済みJS生成元URLをコピーしました'); return; }
+    if (action === 'copy-iphone-gclient-link') {
+      copyText(window.CareerSync.buildIphoneConfigLink(), 'iPhone用ワンタップ設定リンクをコピーしました！iPhoneのSafariで開いてください');
+      return;
+    }
+
+    if (action === 'copy-sync-code') {
+      try {
+        const code = window.CareerSync.encodeSyncCode(state);
+        copyText(code, '同期コードをコピーしました！PC/iPhoneでもう一方に貼り付けてください');
+      } catch {
+        showToast('コード生成エラー', 'JSONバックアップをお試しください', 'urgent');
+      }
+      return;
+    }
+
+    if (action === 'apply-sync-code') {
+      const ta = document.getElementById('inputSyncCodePaste');
+      try {
+        const decoded = window.CareerSync.decodeSyncCode(ta ? ta.value : '');
+        applyRemotePayload(decoded);
+        closeModal();
+        playUiSound('yes');
+        showToast('✅ 同期コードからデータを反映しました！', '企業フォルダ・ES・キャリっちを丸ごと同期しました', 'ok');
+      } catch (err) {
+        showToast('同期コードを読み込めませんでした', err.message || 'コードを確認してください', 'urgent');
+      }
+      return;
+    }
+
+    if (action === 'save-pet-name') {
+      const inp = document.getElementById('inputPetName');
+      const v = inp ? inp.value.trim() : '';
+      if (v) {
+        state.pet.name = v;
+        saveState();
+        render();
+        showToast('名前を変更しました', `今日から「${v}」だよ！`, 'gold');
+      }
+      return;
+    }
+
+    if (action === 'check-github-update') { checkForGitHubUpdate(true); return; }
+    if (action === 'apply-github-update') { applyPendingGitHubUpdate(); return; }
+
+    if (action === 'export-json') {
+      const payload = window.CareerSync.extractSyncablePayload(state);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `careerpath29_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('バックアップを保存しました', '別端末の「JSON復元」から読み込めます', 'ok');
+      return;
     }
   });
 
-  // ---------- Live Input & Change ----------
+  // Live input handlers
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.id === 'folderSearchInput') {
+    if (t.getAttribute('data-action') === 'folder-search') {
       state.ui.folderSearch = t.value;
       render();
-      const again = document.getElementById('folderSearchInput');
-      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
       return;
     }
-    if (t.hasAttribute('data-company-field')) {
-      const c = getCompany(t.getAttribute('data-id'));
-      if (c) { c[t.getAttribute('data-company-field')] = t.value; saveState(); }
+    if (t.hasAttribute('data-company-memo')) {
+      const c = getCompany(t.getAttribute('data-company-memo'));
+      if (c) { c.memo = t.value; saveState(); }
       return;
     }
-    if (t.hasAttribute('data-es-field')) {
-      const es = state.esList.find((x) => x.id === t.getAttribute('data-id'));
-      const f = t.getAttribute('data-es-field');
-      if (es) {
-        if (f === 'deadline' && t.value) {
-          es.deadline = new Date(t.value).toISOString();
-          const linked = state.events.find((ev) => ev.esId === es.id);
-          if (linked) { linked.dateTime = es.deadline; linked.endDateTime = addHoursISO(es.deadline, 1); syncEventToGoogleCalendar(linked, '期限更新'); }
-          saveState();
-          renderUrgentRibbon();
-        } else {
-          es[f] = t.value;
-          saveState();
-        }
-      }
+    if (t.hasAttribute('data-es-memo')) {
+      const es = state.esList.find((x) => x.id === t.getAttribute('data-es-memo'));
+      if (es) { es.memo = t.value; saveState(); }
       return;
     }
-    if (t.hasAttribute('data-es-q-field')) {
+    if (t.hasAttribute('data-es-q-answer')) {
       const es = state.esList.find((x) => x.id === t.getAttribute('data-es-id'));
-      const qId = t.getAttribute('data-q-id');
-      const f = t.getAttribute('data-es-q-field');
-      const q = es && es.questions.find((x) => x.id === qId);
+      const q = es && es.questions.find((x) => x.id === t.getAttribute('data-es-q-answer'));
       if (q) {
-        q[f] = f === 'limit' ? Math.max(50, Number(t.value) || 400) : t.value;
+        q.answer = t.value;
         saveState();
-        const len = q.answer.replace(/\s/g, '').length;
-        const lim = Number(q.limit) || 400;
-        const pct = Math.round((len / lim) * 100);
-        const over = len > lim;
-        const good = pct >= 80 && !over;
-        const cEl = document.querySelector(`[data-q-count="${qId}"]`);
-        const sEl = document.querySelector(`[data-q-status="${qId}"]`);
-        const bEl = document.querySelector(`[data-q-bar="${qId}"]`);
-        if (cEl) cEl.textContent = `${len} / ${lim}文字（空白込 ${q.answer.length}字）`;
-        if (sEl) {
-          sEl.style.color = over ? 'var(--red)' : good ? 'var(--green)' : 'var(--ink-body)';
-          sEl.textContent = over ? `⚠ 上限を ${len - lim}文字 超過しています！` : good ? '✓ 理想的な文字数ボリューム（80〜100%）です' : `目安80%まであと ${Math.max(0, Math.ceil(lim * 0.8) - len)}文字`;
-        }
-        if (bEl) {
-          bEl.style.width = `${Math.min(100, pct)}%`;
-          bEl.style.background = over ? 'var(--red)' : good ? 'var(--green-bright)' : 'var(--blue)';
+        const card = t.closest('.sakurai-card');
+        if (card) {
+          const badge = card.querySelector('.tag');
+          const fill = card.querySelector('.gauge-fill');
+          const len = q.answer.length;
+          const pct = Math.min(100, Math.round((len / Math.max(1, q.limit)) * 100));
+          if (badge) {
+            badge.textContent = `${len} / ${q.limit}字`;
+            badge.className = `tag ${len > q.limit ? 'tag-red' : 'tag-mode'} mono`;
+          }
+          if (fill) {
+            fill.style.width = `${pct}%`;
+            fill.style.background = len > q.limit ? 'var(--red)' : '';
+          }
         }
       }
     }
@@ -2650,47 +2622,162 @@
 
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.id === 'mobileEsSelector') {
+    const act = t.getAttribute('data-action');
+    if (act === 'select-es-dropdown') {
       state.ui.selectedEsId = t.value;
-      saveState();
-      renderMobile();
+      render();
       return;
     }
-    if (t.id === 'importBackupInput' && t.files && t.files[0]) {
+    if (act === 'toggle-font-large') {
+      state.reminderSettings.fontLarge = t.checked;
+      saveState();
+      render();
+      return;
+    }
+    if (act === 'toggle-se') {
+      state.reminderSettings.seEnabled = t.checked;
+      saveState();
+      if (t.checked) playUiSound('yes');
+      return;
+    }
+    if (act === 'import-json' && t.files && t.files[0]) {
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result || ''));
-          if (parsed && Array.isArray(parsed.companies) && Array.isArray(parsed.events)) {
-            state = { ...createSeedState(), ...parsed };
-            saveState();
-            closeModal();
-            render();
-            showToast('データを復元しました', `${state.companies.length}社のフォルダを読み込みました。`, 'ok');
-          } else {
-            showToast('形式エラー', 'キャリパス29のJSONバックアップではありません。', 'urgent');
-          }
+          const parsed = JSON.parse(reader.result);
+          applyRemotePayload(parsed);
+          closeModal();
+          showToast('JSONバックアップから復元しました ✅', 'すべてのデータを読み込みました', 'ok');
         } catch {
-          showToast('読み込みエラー', 'JSONファイルを読み込めませんでした。', 'urgent');
+          showToast('読み込み失敗', '有効なバックアップJSONではありません', 'urgent');
         }
       };
       reader.readAsText(t.files[0]);
-      return;
     }
-    if (t.getAttribute('data-action') === 'toggle-gcal-autosync') {
-      state.gcal.autoSync = t.checked;
+  });
+
+  // Form Submissions
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (form.id === 'formAddCompany') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const cmp = {
+        id: uid('cmp'),
+        name: String(fd.get('name')).trim(),
+        industry: String(fd.get('industry') || '志望業界').trim(),
+        priority: String(fd.get('priority') || 'A'),
+        stage: '企業研究・締切収集',
+        mypageId: '',
+        url: String(fd.get('url') || '').trim(),
+        memo: ''
+      };
+      state.companies.unshift(cmp);
+      state.ui.activeTab = 'folders';
+      state.ui.openFolderId = cmp.id;
+      rewardPet({ exp: 20, coins: 10, mood: 6, icon: '📂', label: `企業フォルダ「${cmp.name}」を追加` });
       saveState();
-      showToast('Googleカレンダー自動記入', t.checked ? 'ONにしました' : 'OFFにしました', 'info');
-      return;
-    }
-    if ((t.hasAttribute('data-company-field') || t.hasAttribute('data-es-field')) && t.tagName === 'SELECT') {
-      saveState();
+      closeModal();
       render();
+      showToast('企業フォルダを作成しました！', `${cmp.name}（キャリっち +20 EXP）`, 'gold');
+      return;
+    }
+
+    if (form.id === 'formAddEvent') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const dt = String(fd.get('dateTime'));
+      const ev = {
+        id: uid('evt'),
+        companyId: String(fd.get('companyId')),
+        type: String(fd.get('type')),
+        title: String(fd.get('title')).trim(),
+        dateTime: dt,
+        endDateTime: addHoursISO(dt, 1),
+        location: String(fd.get('location') || 'オンライン').trim(),
+        url: '',
+        done: false,
+        submittedAt: null,
+        submittedVia: null,
+        confirmed: false,
+        esId: '',
+        gcalSynced: false,
+        note: ''
+      };
+      state.events.push(ev);
+      if (state.gcal.autoSync) syncEventToGoogleCalendar(ev, false);
+      saveState();
+      closeModal();
+      render();
+      showToast('締切を追加しました', `${ev.title}（${formatDateJP(ev.dateTime)}）`, 'ok');
+      return;
+    }
+
+    if (form.id === 'formConfirmDecision') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const dt = String(fd.get('dateTime'));
+      const ev = {
+        id: uid('evt'),
+        companyId: String(fd.get('companyId')),
+        type: String(fd.get('type')),
+        title: String(fd.get('title')).trim(),
+        dateTime: dt,
+        endDateTime: addHoursISO(dt, 1),
+        location: String(fd.get('location') || 'オンライン').trim(),
+        url: '',
+        done: false,
+        submittedAt: null,
+        submittedVia: null,
+        confirmed: true,
+        esId: '',
+        gcalSynced: true,
+        note: '決定済み予定'
+      };
+      state.events.push(ev);
+      const reward = rewardPet({
+        exp: 80,
+        coins: 50,
+        mood: 20,
+        punctuality: 15,
+        intellect: 15,
+        icon: '🎉',
+        label: `決定登録「${ev.title}」`,
+        speech: 'おめでとう！！面談・インターン決定すごい！！ +80 EXP！！'
+      });
+      syncEventToGoogleCalendar(ev, !window.CareerSync.isTokenValid());
+      saveState();
+      closeModal();
+      render();
+      showToast(`🎉 決定を登録！キャリっち +${reward.expGain} EXP！`, `${ev.title} をカレンダーと連携しました`, 'gold');
+      return;
+    }
+
+    if (form.id === 'formAddEs') {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const es = {
+        id: uid('es'),
+        companyId: String(fd.get('companyId')),
+        title: String(fd.get('title')).trim(),
+        status: '下書き',
+        rewardedSubmit: false,
+        deadline: offsetISO(96, 23, 59),
+        memo: '',
+        questions: [{ id: uid('q'), prompt: String(fd.get('prompt')).trim(), limit: Number(fd.get('limit') || 400), answer: '' }]
+      };
+      state.esList.unshift(es);
+      state.ui.activeTab = 'es';
+      state.ui.selectedEsId = es.id;
+      saveState();
+      closeModal();
+      render();
+      showToast('新しいESを作成しました', es.title, 'ok');
     }
   });
 
   // =========================================================
-  // GITHUB PAGES OTA AUTO-UPDATE ENGINE (for iPhone & PC PWA)
+  // GITHUB PAGES OTA AUTO-UPDATE ENGINE (iPhone & PC PWA)
   // =========================================================
   function showUpdateBanner(remoteInfo) {
     pendingUpdateInfo = remoteInfo;
@@ -2699,15 +2786,15 @@
     if (deskBanner) {
       deskBanner.classList.remove('hidden');
       deskBanner.innerHTML = `
-        <span>✨ GitHubに最新版（${esc(remoteInfo.version)}）が公開されました！データは保持されたまま更新できます。</span>
-        <button type="button" class="btn btn-white btn-sm" data-action="apply-github-update">🔄 今すぐ最新版へ更新</button>
+        <span>✨ GitHub最新版（${esc(remoteInfo.version)}）を公開しました！</span>
+        <button type="button" class="sbtn sbtn-sm" data-action="apply-github-update">🔄 今すぐ更新</button>
       `;
     }
     if (mobNotice) {
       mobNotice.classList.remove('hidden');
       mobNotice.innerHTML = `
-        <span class="truncate">✨ GitHub最新版あり (${esc(remoteInfo.commit || remoteInfo.version)})</span>
-        <button type="button" class="btn btn-blue btn-sm" style="padding:4px 10px;font-size:12px;flex-shrink:0;" data-action="apply-github-update">更新する</button>
+        <span class="truncate">✨ 最新版あり (${esc(remoteInfo.commit || remoteInfo.version)})</span>
+        <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="apply-github-update">更新</button>
       `;
     }
   }
@@ -2734,7 +2821,7 @@
       if (swReg) swReg.update().catch(() => {});
       const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) {
-        if (manual) showToast('確認完了', 'ローカル版で動作中です。', 'info');
+        if (manual) showToast('確認完了', 'ローカル環境で動作中です', 'info');
         return;
       }
       const remote = await res.json();
@@ -2746,57 +2833,67 @@
       const installed = localStorage.getItem(VERSION_KEY);
       if (!installed) {
         localStorage.setItem(VERSION_KEY, remote.version);
-        if (manual) showToast('最新バージョンです', `現在：${remote.version}`, 'ok');
+        if (manual) showToast('最新版です ✅', `現在：${remote.version}`, 'ok');
         return;
       }
-
       if (installed !== remote.version) {
         showUpdateBanner(remote);
-        const activeTag = document.activeElement && document.activeElement.tagName;
-        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
-        if (!isTyping && !manual) {
-          showToast('✨ 最新版へ自動アップデートします', `GitHub更新（${remote.version}）を検出しました。データを保持して再読み込みします…`, 'info');
-          setTimeout(() => applyPendingGitHubUpdate(), 1800);
-        } else {
-          showToast('✨ GitHubに最新版があります', `「今すぐ最新版へ更新」をタップすると ${remote.version} が反映されます。`, 'info');
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (!manual && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          showToast('✨ 最新版へ自動更新します', `GitHub更新（${remote.version}）を反映します…`, 'info');
+          setTimeout(() => applyPendingGitHubUpdate(), 1600);
+        } else if (manual) {
+          showToast('✨ 最新版があります', '「今すぐ更新」を押すと最新になります', 'info');
         }
       } else if (manual) {
-        showToast('すでに最新版です ✅', `現在：${remote.version}（GitHubと同期済み）`, 'ok');
+        showToast('すでに最新版です ✅', `現在：${remote.version}`, 'ok');
       }
     } catch {
-      if (manual) showToast('オフラインまたは確認失敗', '通信環境を確認してもう一度お試しください。', 'info');
+      if (manual) showToast('オフラインです', '通信環境を確認してください', 'info');
     }
   }
 
-  // Static bindings
+  // Static Bindings
   document.getElementById('btnLogoHome').addEventListener('click', () => {
-    state.ui.deviceMode = 'pc';
-    state.ui.activeTab = 'folders';
+    playUiSound('select');
+    state.ui.activeTab = 'pet';
     state.ui.openFolderId = null;
-    saveState();
     render();
   });
-  document.getElementById('btnConfirmDecisionHeader').addEventListener('click', () => openConfirmDecisionModal(''));
-  document.getElementById('btnProfileHeader').addEventListener('click', () => openProfileModal());
-  document.getElementById('btnMobileDecision').addEventListener('click', () => openConfirmDecisionModal(''));
-  document.getElementById('btnMobileProfile').addEventListener('click', () => openProfileModal());
-  document.getElementById('btnCheckUpdateCompanion').addEventListener('click', () => checkForGitHubUpdate(true));
+  document.getElementById('btnSyncStatusHeader').addEventListener('click', () => {
+    playUiSound('select');
+    if (window.CareerSync.isTokenValid()) runCloudSync('auto', true);
+    else openGmailLoginModal();
+  });
+  document.getElementById('btnMobileSync').addEventListener('click', () => {
+    playUiSound('select');
+    if (window.CareerSync.isTokenValid()) runCloudSync('auto', true);
+    else openGmailLoginModal();
+  });
+  document.getElementById('btnProfileHeader').addEventListener('click', () => openSettingsModal());
+  document.getElementById('btnMobileProfile').addEventListener('click', () => openSettingsModal());
   document.getElementById('btnSimulateIosPush').addEventListener('click', () => triggerPushDemo());
-  document.getElementById('btnExportIcsMobile').addEventListener('click', () => downloadICS(getPendingEventsSortedAsc()));
+  document.getElementById('btnCheckUpdateCompanion').addEventListener('click', () => checkForGitHubUpdate(true));
   document.getElementById('btnReturnPCMobile').addEventListener('click', () => {
     state.ui.deviceMode = 'pc';
-    saveState();
     render();
   });
 
-  // Apply URL hash shortcut if launched from iPhone shortcut
-  const initHash = (location.hash || '').replace('#', '');
-  if (['swipe', 'folders', 'deadlines', 'es', 'calendar'].includes(initHash)) {
-    state.ui.activeTab = initHash;
-    state.ui.mobileTab = initHash;
+  // Boot URL Params & Hash Shortcuts
+  if (window.CareerSync && window.CareerSync.consumeClientIdFromUrl()) {
+    setTimeout(() => {
+      showToast('✅ iPhone用Googleログイン設定を読み込みました！', '「Googleでログイン」を押すとPCと自動同期できます', 'ok');
+    }, 500);
   }
 
-  // Sync deviceMode dynamically on screen rotation / resize
+  const initHash = (location.hash || '').replace('#', '');
+  if (['folders', 'swipe', 'pet', 'es', 'sync'].includes(initHash)) {
+    state.ui.activeTab = initHash;
+  } else if (initHash === 'deadlines') {
+    state.ui.activeTab = 'swipe';
+    state.ui.swipeSubMode = 'list';
+  }
+
   window.addEventListener('resize', () => {
     if (window.innerWidth <= 768 && state.ui.deviceMode !== 'mobile') {
       state.ui.deviceMode = 'mobile';
@@ -2804,33 +2901,34 @@
     }
   });
 
-  setInterval(() => renderUrgentRibbon(), 30000);
-
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker
-      .register('./sw.js', { updateViaCache: 'none' })
-      .then((reg) => {
-        swReg = reg;
-        reg.addEventListener('updatefound', () => {
-          const nw = reg.installing;
-          if (!nw) return;
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      swReg = reg;
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (nw) {
           nw.addEventListener('statechange', () => {
             if (nw.state === 'installed' && navigator.serviceWorker.controller) {
               checkForGitHubUpdate(false);
             }
           });
-        });
-      })
-      .catch(() => {});
+        }
+      });
+    }).catch(() => {});
   }
 
-  // Automatically check for GitHub updates on app open AND whenever returning to iPhone app from background!
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       checkForGitHubUpdate(false);
+      if (window.CareerSync && window.CareerSync.isTokenValid()) {
+        runCloudSync('auto', false);
+      }
     }
   });
 
   render();
   checkForGitHubUpdate(false);
+  if (window.CareerSync && window.CareerSync.isTokenValid()) {
+    runCloudSync('auto', false);
+  }
 })();

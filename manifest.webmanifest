@@ -27,6 +27,11 @@
   ],
   "shortcuts": [
     {
+      "name": "キャリっち育成",
+      "short_name": "キャリっち",
+      "url": "./#pet"
+    },
+    {
       "name": "提出スワイプチェック",
       "short_name": "スワイプ",
       "url": "./#swipe"
@@ -35,11 +40,6 @@
       "name": "企業フォルダ一覧",
       "short_name": "フォルダ",
       "url": "./#folders"
-    },
-    {
-      "name": "直近の締切一覧",
-      "short_name": "直近締切",
-      "url": "./#deadlines"
     }
   ]
 }
