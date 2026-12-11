@@ -1501,8 +1501,22 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
 .mobile-body {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   padding: 14px 13px 26px;
+}
+
+.sbtn.w-full,
+.mobile-body .sbtn {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+  max-width: 100%;
+}
+
+.mobile-body .sbtn.w-full {
+  font-size: 13.5px;
+  padding: 10px 12px;
 }
 
 /* Native iPhone 5-Tab Bottom Dock with Raised Center Tamagotchi Button */
@@ -1795,3 +1809,160 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
     max-width: none;
   }
 }
+
+/* =========================================================
+   RECRUIT / EVENT URL CHIPS, PC EXCEL SHEET & SELF-ANALYSIS UI
+   ========================================================= */
+.url-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  border: 2px solid var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 12.5px;
+  font-weight: 900;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+.url-chip:hover {
+  background: var(--blue);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+/* PC-Only Interactive Excel Spreadsheet Table */
+.excel-sheet-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 2.5px solid var(--ink-black);
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.excel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  min-width: 780px;
+}
+
+.excel-table th {
+  background: #1565d8;
+  color: #ffffff;
+  font-weight: 900;
+  text-align: left;
+  padding: 10px 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.25);
+  white-space: nowrap;
+}
+
+.excel-table td {
+  border-top: 1.5px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 7px 8px;
+  vertical-align: top;
+  background: #ffffff;
+}
+
+.excel-table tr:nth-child(even) td {
+  background: #f8fafc;
+}
+
+.excel-input,
+.excel-textarea,
+.excel-select {
+  width: 100%;
+  border: 1.5px solid transparent;
+  background: transparent;
+  border-radius: 7px;
+  padding: 5px 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-black);
+  outline: none;
+}
+
+.excel-input:focus,
+.excel-textarea:focus,
+.excel-select:focus {
+  background: #ffffff;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px var(--blue-soft);
+}
+
+.excel-textarea {
+  min-height: 76px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+/* Character Self-Analysis & Essay Generator UI */
+.analysis-partner-box {
+  background: linear-gradient(135deg, #fdf2f8 0%, #ecfdf5 100%);
+  border: 2px solid var(--ink-black);
+  border-radius: 15px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.analysis-partner-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: 2px solid var(--ink-black);
+  background: #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.analysis-partner-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.analysis-essay-box {
+  width: 100%;
+  background: #ffffff;
+  border: 2.5px solid var(--ink-black);
+  border-radius: 14px;
+  padding: 13px 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.75;
+  color: var(--ink-black);
+  min-height: 150px;
+  resize: vertical;
+}
+
+.palette-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.palette-chip.active {
+  border-color: var(--ink-black);
+  background: var(--gold-soft);
+}
+.palette-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink-black);
+  display: inline-block;
+}
+

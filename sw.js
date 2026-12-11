@@ -5,6 +5,7 @@ const CORE_ASSETS = [
   './styles.css',
   './pet.js',
   './sync.js',
+  './excel.js',
   './app.js',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
@@ -15,11 +16,21 @@ const CORE_ASSETS = [
   './icons/chara/lv3.png',
   './icons/chara/lv4.png',
   './icons/chara/lv5.png',
+  './icons/chara/lv6.png',
+  './icons/chara/lv7.png',
+  './icons/chara/lv8.png',
+  './icons/chara/lv9.png',
+  './icons/chara/lv10.png',
   './icons/chara/lv1_face.png',
   './icons/chara/lv2_face.png',
   './icons/chara/lv3_face.png',
   './icons/chara/lv4_face.png',
-  './icons/chara/lv5_face.png'
+  './icons/chara/lv5_face.png',
+  './icons/chara/lv6_face.png',
+  './icons/chara/lv7_face.png',
+  './icons/chara/lv8_face.png',
+  './icons/chara/lv9_face.png',
+  './icons/chara/lv10_face.png'
 ];
 
 self.addEventListener('install', (event) => {

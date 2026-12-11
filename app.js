@@ -338,9 +338,10 @@
       },
       ui: {
         deviceMode: window.innerWidth <= 768 ? 'mobile' : 'pc',
-        activeTab: 'pet', // Default opens on center Tamagotchi OR user switches freely!
+        activeTab: 'pet',
         swipeSubMode: 'swipe', // 'swipe' | 'list'
-        petSubTab: 'missions', // 'missions' | 'shop' | 'dex' | 'log'
+        petSubTab: 'analysis', // 'analysis' | 'missions' | 'shop' | 'dex' | 'log'
+        analysisCategory: 'pr', // 'pr' | 'axis' | 'strength' | 'gakuchika'
         openFolderId: null,
         folderSearch: '',
         deadlineFilter: 'ALL',
@@ -484,6 +485,32 @@
     return state.companies.find((c) => c.id === id) || null;
   }
 
+  function normalizeExternalUrl(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    return `https://${s}`;
+  }
+
+  function getCompanyRecruitUrl(cmp) {
+    if (!cmp) return '';
+    const direct = normalizeExternalUrl(cmp.url);
+    if (direct) return { url: direct, isDirect: true, label: '🌐 採用ページ ↗' };
+    const q = encodeURIComponent(`${cmp.name} 新卒採用 2029 マイページ`);
+    return { url: `https://www.google.com/search?q=${q}`, isDirect: false, label: '🌐 採用ページ検索 ↗' };
+  }
+
+  function getEventActionUrl(ev, cmp) {
+    if (!ev) return null;
+    const direct = normalizeExternalUrl(ev.url);
+    if (direct) return { url: direct, isDirect: true, label: '🔗 説明会・応募ページ ↗' };
+    if (cmp && normalizeExternalUrl(cmp.url)) {
+      return { url: normalizeExternalUrl(cmp.url), isDirect: true, label: '🔗 採用・応募ページ ↗' };
+    }
+    const q = encodeURIComponent(`${cmp ? cmp.name + ' ' : ''}${ev.title || ev.type} 29卒`);
+    return { url: `https://www.google.com/search?q=${q}`, isDirect: false, label: '🔍 イベントページ検索 ↗' };
+  }
+
   function formatDateJP(iso) {
     if (!iso) return '未設定';
     const d = new Date(iso);
@@ -593,18 +620,23 @@
     if (!root) return;
     playUiSound('evo');
     root.classList.remove('hidden');
+    const titleStr = state.pet.currentTitle || result.afterStage.name;
+    const pal = window.CareerPet.getPalette(state.pet.currentPaletteId);
     root.innerHTML = `
       <div class="evo-dialog">
-        <div class="sakurai-kicker" style="background:var(--gold-soft);color:var(--gold-dark);border-color:var(--gold-border);">RANK UP!! NEW OUTFIT</div>
-        <h2 class="display-h1" style="margin:10px 0 6px;color:var(--gold-dark);">✨ ${esc(state.pet.name)}が新衣装に！</h2>
+        <div class="sakurai-kicker" style="background:var(--gold-soft);color:var(--gold-dark);border-color:var(--gold-border);">ENDLESS EVOLUTION!!</div>
+        <h2 class="display-h1" style="margin:10px 0 6px;color:var(--gold-dark);">✨ Lv.${result.afterLevel} ランダム覚醒！</h2>
         <div style="font-size:15px;font-weight:900;color:var(--ink-body);margin-bottom:8px;">
-          ${esc(result.beforeStage.name)} → <span style="color:var(--gold-dark);font-size:18px;">${esc(result.afterStage.name)}</span>
+          新称号：<span style="color:var(--gold-dark);font-size:17px;">「${esc(titleStr)}」</span>
         </div>
-        <div style="margin:6px auto 10px;display:grid;place-items:center;">
-          ${window.CareerPet.renderCreatureSvg(result.afterStage.id, { mode: 'full', accessory: state.pet.equippedAccessory, isHappy: true })}
+        <div style="margin:6px auto 10px;display:grid;place-items:center;padding:10px;border-radius:18px;background:${pal.bg};border:2px solid var(--ink-black);">
+          ${window.CareerPet.renderCreatureSvg(result.afterStage.id, { mode: 'full', paletteId: state.pet.currentPaletteId, accessory: state.pet.equippedAccessory, isHappy: true })}
         </div>
-        <div class="tag tag-black" style="margin-bottom:10px;">Lv.${result.afterStage.level}・${esc(result.afterStage.outfitName)}</div>
-        <p style="margin:0 0 18px;font-size:14.5px;font-weight:700;color:var(--ink-body);">${esc(result.afterStage.desc)}</p>
+        <div class="flex gap-1 justify-center flex-wrap mb-2">
+          <span class="tag tag-black">${esc(result.afterStage.outfitName)}</span>
+          <span class="tag tag-mode">${esc(pal.name)}</span>
+        </div>
+        <p style="margin:0 0 16px;font-size:14px;font-weight:700;color:var(--ink-body);">${esc(result.afterStage.desc)}</p>
         <div class="flex gap-2 justify-center flex-wrap">
           <button type="button" class="sbtn sbtn-gold" data-action="evo-goto-pet">✨ 育成ルームで見る</button>
           <button type="button" class="sbtn sbtn-ghost" data-action="close-evo">スキップして閉じる</button>
@@ -624,7 +656,7 @@
   function rewardPet(opts) {
     const res = window.CareerPet.grantReward(state.pet, opts);
     petJustHappy = true;
-    petPopText = `+${res.expGain} EXP!`;
+    petPopText = `+${res.expGain.toFixed(2)} EXP!`;
     setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1400);
     if (res.evolved) {
       setTimeout(() => openEvolutionFanfare(res), 220);
@@ -856,6 +888,7 @@
       state.swipeSession.recentReflected = state.swipeSession.recentReflected.slice(0, 6);
 
       const exp = wasOnTime ? 65 : 40;
+      const expDisp = (exp / 100).toFixed(2);
       const reward = rewardPet({
         exp,
         coins: 20,
@@ -866,14 +899,14 @@
         icon: wasOnTime ? '⏰' : '✅',
         label: `${cmp ? cmp.name : ''} 提出完了${wasOnTime ? '（期限厳守ボーナス!）' : ''}`,
         speech: wasOnTime
-          ? `期限を守って提出できたね！えらい！！ +${exp} EXP！`
-          : `提出おつかれさま！+${exp} EXP もらったよ！`
+          ? `期限を守って提出できたね！えらい！！ +${expDisp} EXP コツコツ成長中っ✨`
+          : `提出おつかれさま！+${expDisp} EXP 貯まったよ♪`
       });
 
       playUiSound('yes');
       showToast(
-        `✅ 提出済 → フォルダ反映 ＆ ななちゃん +${reward.expGain} EXP！`,
-        `${cmp ? `「${cmp.name}」` : ''}に反映${wasOnTime ? '（⏰期限厳守ボーナス付）' : ''}`,
+        `✅ 提出済 → フォルダ反映 ＆ ${state.pet.name} +${reward.expGain.toFixed(2)} EXP！`,
+        `${cmp ? `「${cmp.name}」` : ''}に反映${wasOnTime ? '（⏰期限厳守ボーナス付・🪙+20）' : '（🪙+20）'}`,
         'gold'
       );
     } else {
@@ -964,7 +997,7 @@
             </span>
             <span class="tab-pet-meta">
               <span class="tab-pet-name">${esc(state.pet.name || 'ななちゃん')}</span>
-              <span class="tab-pet-lvl">Lv.${petInfo.stage.level} ・ ${petInfo.stage.name}</span>
+              <span class="tab-pet-lvl">Lv.${petInfo.level} ・ ${esc(petInfo.displayStage.name)}</span>
             </span>
           </button>
         `;
@@ -988,7 +1021,7 @@
   }
 
   // =========================================================
-  // VIEW 3 (CENTER TAB): 2Dぷにキャラ美少女アイドル育成ルーム !!
+  // VIEW 3 (CENTER TAB): 2Dぷにキャラ無限育成 ＆ 自己分析ルーム !!
   // =========================================================
   function getPetDynamicSpeech(petInfo) {
     const overdue = getOverduePendingEvents();
@@ -1003,7 +1036,7 @@
     if (nextPending) {
       const c = getCompany(nextPending.companyId);
       const td = getTimeDiffInfo(nextPending.dateTime);
-      return `次は ${c ? c.name : ''}（${td.label}）だね！期限前に出せたら私もっと可愛くなれるよっ✨`;
+      return `次は ${c ? c.name : ''}（${td.label}）だね！コツコツ提出して一緒に成長しよっ✨`;
     }
     return `すべての締切クリアっ！えへへ、あなたってほんと頼りになるね✨`;
   }
@@ -1012,24 +1045,32 @@
     const petInfo = window.CareerPet.getProgressInfo(state.pet);
     const isPinch = getOverduePendingEvents().length > 0;
     const speech = getPetDynamicSpeech(petInfo);
-    const subTab = state.ui.petSubTab || 'missions';
+    const subTab = state.ui.petSubTab || 'analysis';
     const nextEv = getPendingEventsSortedAsc()[0];
     const draftEs = state.esList.find((e) => e.status !== '提出済');
+    const stageBgStyle = isPinch ? '' : `style="background:${petInfo.palette.bg};"`;
+    const unlockedCount = (state.pet.unlockedStages || ['lv1']).length;
 
     const petStageCard = `
       <div class="pet-stage-shell">
-        <div class="pet-lcd-screen ${isPinch ? 'mood-pinch' : ''}">
+        <div class="pet-lcd-screen ${isPinch ? 'mood-pinch' : ''}" ${stageBgStyle}>
           <div class="pet-lcd-hud">
-            <span class="pet-lcd-pill">Lv.${petInfo.stage.level} ${esc(petInfo.stage.name)}</span>
+            <span class="pet-lcd-pill">Lv.${petInfo.level} ${esc(petInfo.displayStage.name)}</span>
             <span class="pet-lcd-pill">🪙 ${state.pet.coins}</span>
           </div>
 
-          <div class="pet-speech-bubble">${esc(speech)}</div>
+          <div class="flex gap-1 flex-wrap justify-center mt-1" style="z-index:4;">
+            <span class="tag tag-black" style="font-size:11.5px;">🏷️ ${esc(state.pet.currentTitle || '星降る29卒ルーキー')}</span>
+            <span class="tag tag-mode" style="font-size:11px;">∞ 永遠成長・1/100</span>
+          </div>
 
-          <button type="button" class="pet-creature-btn" data-action="pet-tap" data-help="タップしてほっぺをぷにっとすると応援してくれます">
+          <div class="pet-speech-bubble mt-1">${esc(speech)}</div>
+
+          <button type="button" class="pet-creature-btn" data-action="pet-tap" data-help="タップしてほっぺをぷにっとすると +0.02 EXP ＆ 応援してくれます">
             ${petPopText ? `<span class="pet-float-pop">${esc(petPopText)}</span>` : ''}
             ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, {
               mode: 'full',
+              paletteId: state.pet.currentPaletteId,
               accessory: state.pet.equippedAccessory,
               isPinch,
               isHappy: petJustHappy
@@ -1037,14 +1078,12 @@
           </button>
 
           <div style="width:100%;z-index:4;">
-            <div class="flex justify-between items-center" style="font-size:13px;font-weight:900;margin-bottom:5px;">
-              <span class="pixel-font">EXP ${petInfo.exp}</span>
-              <span style="color:var(--gold-dark);">
-                ${petInfo.isMax ? '👑 最高ランク・内定クイーン！' : `次の新衣装まで あと ${petInfo.remain} EXP`}
-              </span>
+            <div class="flex justify-between items-center" style="font-size:12.5px;font-weight:900;margin-bottom:5px;">
+              <span class="pixel-font">EXP ${petInfo.inLevel.toFixed(2)} / ${petInfo.perLevel.toFixed(2)}</span>
+              <span style="color:var(--gold-dark);">Lv.${petInfo.level + 1}まで ${petInfo.pct.toFixed(2)}%</span>
             </div>
             <div class="gauge-track" style="height:14px;border-color:var(--ink-black);background:#fff;">
-              <div class="gauge-fill" style="width:${petInfo.pct}%;background:linear-gradient(90deg,#ec4899,#f59e0b);"></div>
+              <div class="gauge-fill" style="width:${Math.max(2, petInfo.pct)}%;background:linear-gradient(90deg,#ec4899,#f59e0b);"></div>
             </div>
           </div>
         </div>
@@ -1055,23 +1094,28 @@
             <div class="pet-stat-lbl">連続厳守</div>
           </div>
           <div class="pet-stat-box">
-            <div class="pet-stat-val">🧠 ${state.pet.intellect}</div>
-            <div class="pet-stat-lbl">ESちせい</div>
+            <div class="pet-stat-val">👗 ${unlockedCount}/10</div>
+            <div class="pet-stat-lbl">解放衣装</div>
           </div>
           <div class="pet-stat-box">
-            <div class="pet-stat-val">💖 ${state.pet.mood}%</div>
-            <div class="pet-stat-lbl">しんあい度</div>
+            <div class="pet-stat-val">✨ ${state.pet.awakeningCount || 0}回</div>
+            <div class="pet-stat-lbl">無限覚醒</div>
           </div>
         </div>
 
         <div class="pet-actions-row">
-          <button type="button" class="sbtn sbtn-gold" data-action="pet-feed" data-help="提出で貯めたコイン10枚でスイーツを差し入れてEXPを増やします">
+          <button type="button" class="sbtn sbtn-gold" data-action="pet-feed" data-help="コイン10枚でスイーツを差し入れます（+0.15 EXP）">
             🍰 スイーツ (10🪙)
           </button>
-          <button type="button" class="sbtn" data-action="pet-tap" data-help="ほっぺをぷにっとして応援ボイスをもらいます">
+          <button type="button" class="sbtn" data-action="pet-tap" data-help="ほっぺをぷにっとして応援してもらいます（+0.02 EXP）">
             💕 ぷにっと応援
           </button>
         </div>
+
+        <button type="button" class="sbtn sbtn-indigo w-full mt-2" data-action="pet-random-evolve"
+          data-help="10種の衣装×8色×12オーラ×256称号からランダム生成し、永遠に新しい姿へ進化できます">
+          🎲 ランダム進化・新バリエーション生成 (15🪙)
+        </button>
       </div>
     `;
 
@@ -1079,9 +1123,10 @@
     const subTabsHtml = `
       <div class="flex gap-1 flex-wrap mb-3">
         ${[
+          ['analysis', '🔮 自己分析'],
           ['missions', '🎯 ごほうび'],
           ['shop', '👗 きせかえ'],
-          ['dex', '📖 衣装図鑑'],
+          ['dex', '📖 10種図鑑'],
           ['log', '📜 記録']
         ].map(([id, lbl]) => `
           <button type="button" class="sbtn sbtn-sm ${subTab === id ? 'sbtn-gold' : ''}" data-action="set-pet-subtab" data-sub="${id}">${lbl}</button>
@@ -1090,32 +1135,103 @@
     `;
 
     let subBodyHtml = '';
-    if (subTab === 'missions') {
+    if (subTab === 'analysis') {
+      const cat = state.ui.analysisCategory || 'pr';
+      const reports = state.pet.analysisHistory || [];
+      const latest = reports.find((r) => r.category === cat) || reports[0] || null;
       subBodyHtml = `
+        <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin-bottom:8px;">
+          ✨ ${esc(state.pet.name)}があなたの企業フォルダ・締切実績・ESを分析して文章を作成します
+        </div>
+        <div class="flex gap-1 flex-wrap mb-2">
+          ${[
+            ['pr', '自己PR'],
+            ['axis', '就活の軸'],
+            ['strength', '強み・弱み'],
+            ['gakuchika', 'ガクチカ']
+          ].map(([cid, clbl]) => `
+            <button type="button" class="sbtn sbtn-sm ${cat === cid ? 'sbtn-indigo' : ''}" data-action="set-analysis-cat" data-cat="${cid}">${clbl}</button>
+          `).join('')}
+        </div>
+
+        <button type="button" class="sbtn sbtn-gold w-full mb-3" data-action="run-self-analysis"
+          data-help="登録データをもとに毎回ランダムな切り口で自己分析文章を生成します（+0.10 EXP）">
+          🎲 私のデータを分析して文章をランダム生成（+0.10 EXP）
+        </button>
+
+        ${latest ? `
+          <div class="analysis-partner-box mb-3">
+            <div class="analysis-partner-avatar">
+              ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div class="flex items-center gap-1 flex-wrap mb-1">
+                <span class="tag tag-black">${esc(latest.archetypeBadge)}</span>
+                <span style="font-size:13px;font-weight:900;color:var(--gold-dark);">${esc(latest.archetype)}</span>
+              </div>
+              <div style="font-size:13px;font-weight:800;color:var(--ink-body);line-height:1.5;">${esc(latest.partnerComment)}</div>
+            </div>
+          </div>
+
+          <div class="flex justify-between items-center gap-2 mb-1">
+            <strong style="font-size:14.5px;">📄 ${esc(latest.title)}</strong>
+            <span class="tag tag-mode mono">${(latest.text || '').replace(/\n/g, '').length}字</span>
+          </div>
+          <textarea class="analysis-essay-box" id="latestAnalysisText" data-analysis-id="${latest.id}">${esc(latest.text)}</textarea>
+          <div class="flex gap-2 flex-wrap mt-2">
+            <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="run-self-analysis">🎲 別の表現で再生成</button>
+            <button type="button" class="sbtn sbtn-sm" data-action="copy-analysis-text">📋 文章をコピー</button>
+            <button type="button" class="sbtn sbtn-sm sbtn-green" data-action="save-analysis-to-es">✍️ ES・メモへ保存</button>
+          </div>
+        ` : `
+          <div class="sakurai-card card-pad-sm" style="background:var(--bg-soft);font-size:13.5px;font-weight:700;color:var(--ink-body);">
+            上の「🎲 私のデータを分析して文章をランダム生成」を押すと、あなたの志望業界・締切厳守実績・ESメモから<strong>自己PRや就活の軸を自動作成</strong>します！
+          </div>
+        `}
+
+        ${reports.length > 1 ? `
+          <div class="mt-3">
+            <div style="font-size:12.5px;font-weight:900;color:var(--ink-muted);margin-bottom:6px;">📚 過去の分析履歴（PC版Excelにも自動出力）</div>
+            <div class="flex-col gap-1">
+              ${reports.slice(1, 4).map((r) => `
+                <div class="sakurai-card card-pad-sm flex items-center justify-between gap-2">
+                  <div class="truncate" style="font-size:13px;font-weight:800;">[${esc(r.categoryLabel)}] ${esc(r.title)}</div>
+                  <button type="button" class="sbtn sbtn-sm" data-action="copy-analysis-item" data-id="${r.id}">コピー</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+      `;
+    } else if (subTab === 'missions') {
+      subBodyHtml = `
+        <div class="sakurai-card card-pad-sm mb-3" style="background:var(--gold-soft);border-color:var(--gold-border);font-size:13px;font-weight:800;color:var(--gold-dark);">
+          🌱 じっくり成長モード（1/100）：Lv上限なし！毎日の提出やES執筆で少しずつ、永遠に成長し続けます。
+        </div>
         <div class="flex-col gap-2">
           <div class="mission-item">
             <div style="min-width:0;flex:1;">
-              <div style="font-size:15.5px;font-weight:900;">👆 締切を期限前にスワイプ提出</div>
-              <div style="font-size:13px;color:var(--ink-body);">${nextEv ? `次：${esc(nextEv.title)}` : 'すべて提出完了！'}</div>
-              <span class="mission-reward">+65 EXP / 🪙+20 / 連続厳守UP</span>
+              <div style="font-size:15px;font-weight:900;">👆 締切を期限前にスワイプ提出</div>
+              <div style="font-size:12.5px;color:var(--ink-body);">${nextEv ? `次：${esc(nextEv.title)}` : 'すべて提出完了！'}</div>
+              <span class="mission-reward">+0.65 EXP / 🪙+20 / 連続厳守UP</span>
             </div>
             <button type="button" class="sbtn sbtn-sm sbtn-red" data-action="goto-swipe-now">実行 →</button>
           </div>
 
           <div class="mission-item">
             <div style="min-width:0;flex:1;">
-              <div style="font-size:15.5px;font-weight:900;">✍️ ESを仕上げて「提出済」にする</div>
-              <div style="font-size:13px;color:var(--ink-body);">${draftEs ? `下書き：${esc(draftEs.title)}` : '新しいESを追加しよう'}</div>
-              <span class="mission-reward">+50 EXP / 🪙+30 / ESちせいUP</span>
+              <div style="font-size:15px;font-weight:900;">✍️ ESを仕上げて「提出済」にする</div>
+              <div style="font-size:12.5px;color:var(--ink-body);">${draftEs ? `下書き：${esc(draftEs.title)}` : '新しいESを追加しよう'}</div>
+              <span class="mission-reward">+0.50 EXP / 🪙+30 / ESちせいUP</span>
             </div>
             <button type="button" class="sbtn sbtn-sm sbtn-green" data-tab="es">書く →</button>
           </div>
 
           <div class="mission-item">
             <div style="min-width:0;flex:1;">
-              <div style="font-size:15.5px;font-weight:900;">🎉 Web面談・インターン決定を登録</div>
-              <div style="font-size:13px;color:var(--ink-body);">カレンダー連携＆一気にランクアップ！</div>
-              <span class="mission-reward">+80 EXP / 🪙+50 / 大ボーナス！</span>
+              <div style="font-size:15px;font-weight:900;">🎉 Web面談・インターン決定を登録</div>
+              <div style="font-size:12.5px;color:var(--ink-body);">カレンダー連携＆大成長ボーナス！</div>
+              <span class="mission-reward">+0.80 EXP / 🪙+50</span>
             </div>
             <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-confirm-decision">登録 →</button>
           </div>
@@ -1125,7 +1241,10 @@
       const owned = state.pet.ownedAccessories || ['none', 'sparkle'];
       const unlocked = state.pet.unlockedStages || ['lv1'];
       subBodyHtml = `
-        <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin-bottom:8px;">👗 解放済みの衣装に着替える</div>
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
+          <div style="font-size:13.5px;font-weight:900;">👗 衣装チェンジ（全10種・解放 ${unlocked.length}/10）</div>
+          <button type="button" class="sbtn sbtn-sm" data-action="pet-free-shuffle">🎲 解放済みランダム着替</button>
+        </div>
         <div class="flex gap-1 flex-wrap mb-3">
           ${window.CareerPet.STAGES.map((st) => {
             const isOpen = unlocked.includes(st.id);
@@ -1133,14 +1252,24 @@
             return `
               <button type="button" class="sbtn sbtn-sm ${isCur ? 'sbtn-gold' : ''}"
                 data-action="select-outfit" data-outfit="${st.id}" ${isOpen ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'}>
-                ${isOpen ? `Lv.${st.level} ${esc(st.outfitName)}` : `🔒 Lv.${st.level}`}
+                ${isOpen ? `${esc(st.outfitName)}` : `🔒 No.${st.index}`}
               </button>
             `;
           }).join('')}
         </div>
 
-        <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin:10px 0 8px;">
-          ✨ ステージ演出エフェクト（所持：<strong style="color:var(--gold-dark);">🪙 ${state.pet.coins}</strong>）
+        <div style="font-size:13.5px;font-weight:900;margin:10px 0 6px;">🎨 ステージカラー演出（全8色）</div>
+        <div class="flex gap-1 flex-wrap mb-3">
+          ${window.CareerPet.PALETTES.map((pal) => `
+            <button type="button" class="palette-chip ${state.pet.currentPaletteId === pal.id ? 'active' : ''}" data-action="select-palette" data-palette="${pal.id}">
+              <span class="palette-swatch" style="background:${pal.bg};"></span>
+              <span>${esc(pal.name)}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div style="font-size:13.5px;font-weight:900;margin:10px 0 8px;">
+          ✨ ステージオーラ全12種（所持：<strong style="color:var(--gold-dark);">🪙 ${state.pet.coins}</strong>）
         </div>
         <div class="shop-grid">
           ${window.CareerPet.ACCESSORIES.map((acc) => {
@@ -1148,9 +1277,9 @@
             const eq = state.pet.equippedAccessory === acc.id;
             return `
               <button type="button" class="shop-tile ${eq ? 'is-equipped' : ''}" data-action="pet-acc" data-acc="${acc.id}">
-                <div style="font-size:28px;">${acc.emoji}</div>
-                <div style="font-size:13.5px;font-weight:900;">${esc(acc.name)}</div>
-                <div style="font-size:11.5px;color:var(--ink-muted);">${esc(acc.desc)}</div>
+                <div style="font-size:26px;">${acc.emoji}</div>
+                <div style="font-size:13px;font-weight:900;">${esc(acc.name)}</div>
+                <div style="font-size:11px;color:var(--ink-muted);">${esc(acc.desc)}</div>
                 <span class="tag ${eq ? 'tag-black' : has ? 'tag-green' : 'tag-mode'}" style="margin-top:4px;">
                   ${eq ? '演出中' : has ? '使う' : `🪙 ${acc.price}`}
                 </span>
@@ -1161,25 +1290,40 @@
       `;
     } else if (subTab === 'dex') {
       const unlocked = state.pet.unlockedStages || ['lv1'];
+      const gallery = state.pet.endlessGallery || [];
       subBodyHtml = `
-        <p style="margin:0 0 10px;font-size:13.5px;font-weight:700;color:var(--ink-body);">
-          ES提出や締切厳守でEXPが貯まると、全5段階の<strong>2Dぷにキャラ衣装</strong>が順番に解放されます！
+        <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:var(--ink-body);">
+          全10種の2Dぷにキャラ衣装 × 8カラー × 12オーラ × 256称号＝<strong>24万通り以上</strong>！レベルアップやランダム進化ガチャで永遠にコレクションが増えます。
         </p>
-        <div class="dex-grid">
+        <div class="dex-grid mb-3">
           ${window.CareerPet.STAGES.map((st) => {
-            const isOpen = unlocked.includes(st.id) || st.id === petInfo.stage.id;
+            const isOpen = unlocked.includes(st.id);
             const isCur = st.id === petInfo.displayStage.id;
             return `
               <div class="dex-card ${isCur ? 'is-current' : ''} ${isOpen ? '' : 'is-locked'}">
                 <div style="display:grid;place-items:center;">
                   ${window.CareerPet.renderCreatureSvg(st.id, { mode: 'dex' })}
                 </div>
-                <div style="font-size:13px;font-weight:900;margin-top:4px;">${isOpen ? esc(st.name) : '？？？'}</div>
-                <div style="font-size:11px;color:var(--ink-muted);font-weight:700;">Lv.${st.level} ${esc(st.hint)}</div>
+                <div style="font-size:12.5px;font-weight:900;margin-top:4px;">${isOpen ? esc(st.name) : '？？？'}</div>
+                <div style="font-size:10.5px;color:var(--ink-muted);font-weight:700;">[${st.rarity}] ${isOpen ? esc(st.outfitName) : 'ランダム解放'}</div>
               </div>
             `;
           }).join('')}
         </div>
+        ${gallery.length ? `
+          <div style="font-size:13px;font-weight:900;margin-bottom:6px;">∞ 無限ランダム覚醒ログ（タップで姿を再呼び出し）</div>
+          <div class="flex-col gap-1">
+            ${gallery.slice(0, 5).map((g) => {
+              const st = window.CareerPet.STAGES.find((s) => s.id === g.outfitId) || window.CareerPet.STAGES[0];
+              return `
+                <button type="button" class="sakurai-card card-pad-sm flex items-center justify-between gap-2" data-action="apply-gallery" data-gid="${g.id}" style="text-align:left;">
+                  <div class="truncate" style="font-size:12.5px;font-weight:800;">Lv.${g.level}「${esc(g.title)}」(${esc(st.outfitName)})</div>
+                  <span class="tag tag-mode">着る</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
       `;
     } else {
       const hist = state.pet.history || [];
@@ -1190,11 +1334,11 @@
               <div class="flex items-center gap-2" style="min-width:0;">
                 <span style="font-size:20px;">${h.icon}</span>
                 <div style="min-width:0;">
-                  <div style="font-size:14px;font-weight:800;">${esc(h.text)}</div>
+                  <div style="font-size:13.5px;font-weight:800;">${esc(h.text)}</div>
                   <div style="font-size:11.5px;color:var(--ink-muted);">${formatTimeShort(h.time)}</div>
                 </div>
               </div>
-              <span class="tag tag-mode">+${h.exp} EXP</span>
+              <span class="tag tag-mode">+${Number(h.exp || 0).toFixed(2)} EXP</span>
             </div>
           `).join('') : '<div style="color:var(--ink-muted);font-weight:700;">まだ成長記録はありません。</div>'}
         </div>
@@ -1215,12 +1359,12 @@
     return `
       <div class="sakurai-mode-banner">
         <div class="banner-title-wrap">
-          <h1 class="display-h1">✨ ${esc(state.pet.name)} 育成ルーム</h1>
-          <p class="banner-sub">ES提出や締切を守るたびにEXPとコインが貯まり、練習着 → ブレザー → アイドル衣装へとランクアップします。</p>
+          <h1 class="display-h1">✨ ${esc(state.pet.name)} 無限育成 ＆ 自己分析ルーム</h1>
+          <p class="banner-sub">1/100のじっくり速度で永遠に成長。全10衣装×ランダム進化を楽しみつつ、あなたの就活データから自己PRや就活の軸を自動生成します。</p>
         </div>
         <div class="flex gap-2">
+          <button type="button" class="sbtn sbtn-gold" data-action="run-self-analysis">🔮 私を分析して文章作成</button>
           <button type="button" class="sbtn sbtn-red" data-action="goto-swipe-now">👆 スワイプで育てる</button>
-          <button type="button" class="sbtn sbtn-green" data-tab="es">✍️ ESを書いて育てる</button>
         </div>
       </div>
       <div class="pet-grid">
@@ -1252,10 +1396,11 @@
         <div class="sakurai-mode-banner">
           <div class="banner-title-wrap">
             <h1 class="display-h1">📂 志望企業のフォルダ</h1>
-            <p class="banner-sub">会社ごとに夏インターンや説明会の締切を整理。スワイプで提出した記録もここに反映されます。</p>
+            <p class="banner-sub">採用ページへ1クリックで飛べます。PC版では企業ごとにExcel（.xlsx）を作成してESを一覧管理できます。</p>
           </div>
-          <div class="flex gap-2">
-            <input class="input" style="width:230px;" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名でしぼり込み" />
+          <div class="flex gap-2 flex-wrap">
+            <input class="input" style="width:210px;" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名でしぼり込み" />
+            <button type="button" class="sbtn sbtn-green" data-action="export-all-excel" data-help="全志望企業のES・締切をまとめたExcelファイル（.xlsx）を作成します">📊 全企業Excel作成</button>
             <button type="button" class="sbtn sbtn-blue" data-action="open-add-company">＋ 企業フォルダ作成</button>
           </div>
         </div>
@@ -1267,11 +1412,13 @@
       const pct = evs.length ? Math.round((doneCnt / evs.length) * 100) : 0;
       const nextEv = evs.find((e) => !e.done);
       const nextInfo = nextEv ? getTimeDiffInfo(nextEv.dateTime) : null;
+      const rec = getCompanyRecruitUrl(c);
+      const esCnt = state.esList.filter((x) => x.companyId === c.id).length;
 
       return `
         <div class="folder-card ${nextInfo && nextInfo.level === 'urgent' ? 'has-urgent' : ''}"
           data-action="open-folder" data-company-id="${c.id}"
-          data-help="クリックして「${esc(c.name)}」の締切一覧とメモを開きます">
+          data-help="クリックして「${esc(c.name)}」の締切一覧・Excel管理シート・メモを開きます">
           <div class="flex justify-between items-start gap-2">
             <div style="min-width:0;">
               <div class="flex items-center gap-1 flex-wrap mb-1">
@@ -1298,11 +1445,97 @@
           <div style="font-size:13.5px;font-weight:700;color:var(--ink-body);" class="truncate">
             ${nextEv ? `次：${esc(nextEv.title)}（${formatDateJP(nextEv.dateTime)}）` : '未提出の締切はありません'}
           </div>
+
+          <div class="flex items-center justify-between gap-2 flex-wrap" style="padding-top:6px;border-top:1.5px solid var(--border);">
+            <a class="url-chip" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
+              ${esc(rec.label)}
+            </a>
+            ${!isMobile
+              ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="export-company-excel" data-company-id="${c.id}" onclick="event.stopPropagation();">📊 Excel (.xlsx) ・ ES ${esCnt}</button>`
+              : `<span class="tag tag-soft">ES ${esCnt}件</span>`}
+          </div>
         </div>
       `;
     }).join('');
 
     return `${headerHtml}<div class="folder-grid">${cardsHtml || '<div class="sakurai-card card-pad">該当する企業フォルダがありません。</div>'}</div>`;
+  }
+
+  function renderCompanyExcelSectionPC(cmp) {
+    const compEs = state.esList.filter((e) => e.companyId === cmp.id);
+    const flatRows = [];
+    compEs.forEach((es) => {
+      (es.questions || []).forEach((q) => {
+        flatRows.push({ es, q });
+      });
+    });
+
+    return `
+      <div class="sakurai-card-strong card-pad mb-3" style="border-color:var(--green);">
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
+          <div>
+            <div class="sakurai-kicker" style="background:var(--green-soft);color:var(--green-dark);border-color:var(--green-border);">PC EXCEL ES MANAGER</div>
+            <h3 class="display-h2 mt-1">📊 ${esc(cmp.name)} のExcel（.xlsx）＆ ES管理シート</h3>
+            <p style="margin:4px 0 0;font-size:13px;font-weight:700;color:var(--ink-body);">
+              画面内で表のままESを直接編集でき、1クリックで本物のExcelファイル（.xlsx・3シート構成）を作成・保存できます。
+            </p>
+          </div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="sbtn sbtn-sm" data-action="add-excel-es-row" data-company-id="${cmp.id}">＋ ES行を追加</button>
+            <button type="button" class="sbtn sbtn-sm sbtn-green" data-action="export-company-excel" data-company-id="${cmp.id}">📥 Excel (.xlsx) を作成・ダウンロード</button>
+          </div>
+        </div>
+
+        <div class="excel-sheet-wrap">
+          <table class="excel-table">
+            <thead>
+              <tr>
+                <th style="width:18%;">ESタイトル</th>
+                <th style="width:11%;">状態</th>
+                <th style="width:24%;">設問</th>
+                <th style="width:37%;">回答本文（直接入力・自動保存）</th>
+                <th style="width:10%;">文字数</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${flatRows.length ? flatRows.map(({ es, q }) => {
+                const len = (q.answer || '').length;
+                const over = len > (q.limit || 400);
+                return `
+                  <tr>
+                    <td>
+                      <input class="excel-input" data-excel-es-title="${es.id}" value="${esc(es.title)}" />
+                    </td>
+                    <td>
+                      <select class="excel-select" data-excel-es-status="${es.id}">
+                        <option value="下書き" ${es.status === '下書き' ? 'selected' : ''}>下書き</option>
+                        <option value="編集中" ${es.status === '編集中' ? 'selected' : ''}>編集中</option>
+                        <option value="提出済" ${es.status === '提出済' ? 'selected' : ''}>提出済</option>
+                      </select>
+                    </td>
+                    <td>
+                      <input class="excel-input" data-excel-q-prompt="${q.id}" data-es-id="${es.id}" value="${esc(q.prompt)}" />
+                    </td>
+                    <td>
+                      <textarea class="excel-textarea" data-es-q-answer="${q.id}" data-es-id="${es.id}" placeholder="ここにES回答を入力…">${esc(q.answer || '')}</textarea>
+                    </td>
+                    <td style="text-align:center;font-weight:900;">
+                      <span class="tag ${over ? 'tag-red' : 'tag-green'} mono" data-excel-count="${q.id}">${len}/${q.limit || 400}</span>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `
+                <tr>
+                  <td colspan="5" style="text-align:center;padding:18px;color:var(--ink-muted);font-weight:700;">
+                    まだこの企業のESがありません。右上の「＋ ES行を追加」を押すと表にすぐ追加できます。
+                  </td>
+                </tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
   }
 
   function viewOpenFolderDetail(companyId, isMobile = false) {
@@ -1315,14 +1548,17 @@
     const pending = evs.filter((e) => !e.done);
     const done = evs.filter((e) => e.done);
     const pct = evs.length ? Math.round((done.length / evs.length) * 100) : 0;
+    const rec = getCompanyRecruitUrl(cmp);
     const qIntern = encodeURIComponent(`${cmp.name} 29卒 夏インターン 締切`);
-    const qBrief = encodeURIComponent(`${cmp.name} 29卒 説明会`);
+    const qBrief = encodeURIComponent(`${cmp.name} 29卒 説明会 イベント`);
+    const qOneCareer = encodeURIComponent(`${cmp.name} ワンキャリア 29卒 ES 締切`);
 
     return `
       <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
         <button type="button" class="sbtn sbtn-sm" data-action="close-folder">← フォルダ一覧へ戻る</button>
-        <div class="flex gap-2">
-          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-event" data-company-id="${cmp.id}">＋ 締切を追加</button>
+        <div class="flex gap-2 flex-wrap">
+          ${!isMobile ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="export-company-excel" data-company-id="${cmp.id}">📊 Excel (.xlsx) 作成</button>` : ''}
+          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-event" data-company-id="${cmp.id}">＋ 説明会・締切を追加</button>
           <button type="button" class="sbtn sbtn-sm sbtn-ghost" data-action="delete-company" data-company-id="${cmp.id}">削除</button>
         </div>
       </div>
@@ -1345,14 +1581,22 @@
         <div class="gauge-track mt-2"><div class="gauge-fill ${pct === 100 && evs.length ? 'is-complete' : ''}" style="width:${pct}%;"></div></div>
 
         <div class="flex gap-2 flex-wrap mt-3">
-          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qIntern}" target="_blank" rel="noopener">🔍 夏インターン締切を調べる</a>
-          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qBrief}" target="_blank" rel="noopener">🎤 29卒 説明会を調べる</a>
-          ${cmp.url ? `<a class="sbtn sbtn-sm sbtn-blue" href="${esc(cmp.url)}" target="_blank" rel="noopener">🌐 採用サイト</a>` : ''}
+          <a class="sbtn sbtn-sm sbtn-blue" data-company-rec-link="${cmp.id}" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer">${esc(rec.label)}</a>
+          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qIntern}" target="_blank" rel="noopener noreferrer">🔍 夏インターン締切</a>
+          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qBrief}" target="_blank" rel="noopener noreferrer">🎤 29卒 説明会・イベント</a>
+          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qOneCareer}" target="_blank" rel="noopener noreferrer">📘 ワンキャリア検索</a>
+        </div>
+
+        <div class="mt-3" style="padding-top:12px;border-top:1.5px dashed var(--border);">
+          <label style="display:block;font-size:12.5px;font-weight:900;color:var(--ink-muted);margin-bottom:4px;">🔗 採用ページ / マイページURL（入力すると即リンク化）</label>
+          <input class="input mono" style="font-size:13.5px;" data-company-url="${cmp.id}" value="${esc(cmp.url || '')}" placeholder="https://..." />
         </div>
       </div>
 
+      ${!isMobile ? renderCompanyExcelSectionPC(cmp) : ''}
+
       <div class="sakurai-card card-pad mb-3">
-        <h3 class="display-h2 mb-2">🔥 未提出の締切（${pending.length}件）</h3>
+        <h3 class="display-h2 mb-2">🔥 未提出の説明会・締切（${pending.length}件）</h3>
         <div class="flex-col gap-2">
           ${pending.length ? pending.map((ev) => renderDeadlineRowHTML(ev, true)).join('') : '<div style="color:var(--ink-muted);font-weight:700;">未提出の締切はありません！</div>'}
         </div>
@@ -1366,7 +1610,7 @@
       </div>
 
       <div class="sakurai-card card-pad">
-        <label style="display:block;font-weight:900;margin-bottom:6px;">📝 企業メモ（自動保存）</label>
+        <label style="display:block;font-weight:900;margin-bottom:6px;">📝 企業メモ（自動保存・Excelにも出力）</label>
         <textarea class="textarea" data-company-memo="${cmp.id}" placeholder="説明会で聞いたことや選考ポイントをメモ…">${esc(cmp.memo || '')}</textarea>
       </div>
     `;
@@ -1375,6 +1619,7 @@
   function renderDeadlineRowHTML(ev, hideCompany = false) {
     const cmp = getCompany(ev.companyId);
     const info = getTimeDiffInfo(ev.dateTime, ev.done);
+    const evLink = getEventActionUrl(ev, cmp);
     return `
       <div class="deadline-row ${ev.done ? 'is-done' : `level-${info.level}`}">
         <div style="flex:1;min-width:200px;">
@@ -1386,12 +1631,17 @@
           ${!hideCompany && cmp ? `<div style="font-size:13px;font-weight:900;color:var(--blue);">${esc(cmp.name)}</div>` : ''}
           <div style="font-size:16.5px;font-weight:900;color:var(--ink-black);">${esc(ev.title)}</div>
           <div style="font-size:13px;font-weight:700;color:var(--ink-muted);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)} ・ 📍 ${esc(ev.location || 'オンライン')}</div>
+          ${evLink ? `
+            <div class="mt-2">
+              <a class="url-chip" href="${esc(evLink.url)}" target="_blank" rel="noopener noreferrer">${esc(evLink.label)}</a>
+            </div>
+          ` : ''}
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
           <button type="button" class="sbtn sbtn-sm ${ev.done ? '' : 'sbtn-green'}" data-action="toggle-done" data-event-id="${ev.id}">
             ${ev.done ? '未提出に戻す' : '✅ 提出済にする'}
           </button>
-          <a class="sbtn sbtn-sm sbtn-ghost" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener">📅</a>
+          <a class="sbtn sbtn-sm sbtn-ghost" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener noreferrer" title="Googleカレンダーへ追加">📅</a>
         </div>
       </div>
     `;
@@ -1403,25 +1653,29 @@
   function renderSwipeCardInnerHTML(ev) {
     const cmp = getCompany(ev.companyId);
     const info = getTimeDiffInfo(ev.dateTime);
+    const evLink = getEventActionUrl(ev, cmp);
     return `
       <div>
         <div class="flex justify-between items-center gap-2 mb-2">
           <span class="tag tag-red">${esc(ev.type)}</span>
-          <span class="tag tag-black">期限前提出で +65 EXP</span>
+          <span class="tag tag-black">期限前提出で +0.65 EXP</span>
         </div>
-        <div style="font-size:15.5px;font-weight:900;color:var(--blue);margin-bottom:4px;">📂 ${esc(cmp ? cmp.name : '志望企業')}</div>
-        <div style="font-size:21px;font-weight:900;line-height:1.35;color:var(--ink-black);">${esc(ev.title)}</div>
+        <div class="flex justify-between items-center gap-2 mb-1">
+          <span style="font-size:15px;font-weight:900;color:var(--blue);" class="truncate">📂 ${esc(cmp ? cmp.name : '志望企業')}</span>
+          ${evLink ? `<a class="url-chip" style="padding:3px 9px;font-size:11.5px;" href="${esc(evLink.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">🔗 ページへ ↗</a>` : ''}
+        </div>
+        <div style="font-size:19.5px;font-weight:900;line-height:1.35;color:var(--ink-black);">${esc(ev.title)}</div>
       </div>
 
-      <div style="background:var(--bg-soft);border:2px solid var(--border);border-radius:16px;padding:12px 14px;text-align:center;">
+      <div style="background:var(--bg-soft);border:2px solid var(--border);border-radius:16px;padding:11px 14px;text-align:center;">
         <div style="font-size:12px;font-weight:800;color:var(--ink-muted);">締切までの残り時間</div>
-        <div class="display-h1" style="font-size:28px;color:${info.level === 'urgent' ? 'var(--red)' : 'var(--ink-black)'};margin-top:2px;">${esc(info.label)}</div>
-        <div style="font-size:14.5px;font-weight:900;color:var(--ink-body);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)}</div>
+        <div class="display-h1" style="font-size:26px;color:${info.level === 'urgent' ? 'var(--red)' : 'var(--ink-black)'};margin-top:2px;">${esc(info.label)}</div>
+        <div style="font-size:14px;font-weight:900;color:var(--ink-body);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)}</div>
       </div>
 
       <div class="flex justify-between items-center" style="font-size:13.5px;font-weight:900;">
         <span style="color:var(--red);">👈 左：まだ未提出</span>
-        <span style="color:var(--green);">右：提出済（育成UP）👉</span>
+        <span style="color:var(--green);">右：提出済（+0.65 EXP）👉</span>
       </div>
     `;
   }
@@ -1664,9 +1918,12 @@
         <div class="sakurai-mode-banner">
           <div class="banner-title-wrap">
             <h1 class="display-h1">✍️ ES・メモ管理</h1>
-            <p class="banner-sub">文字数を数えながら下書きし、「提出済にする」を押すとななちゃんのESちせい＆EXPが上がります。</p>
+            <p class="banner-sub">文字数を数えながら下書きし、「提出済にする」を押すと${esc(state.pet.name)}が成長します。PC版ではExcel (.xlsx) 書き出しも可能です。</p>
           </div>
-          <button type="button" class="sbtn sbtn-green" data-action="open-add-es">＋ 新しいESを追加</button>
+          <div class="flex gap-2 flex-wrap">
+            ${selected ? `<button type="button" class="sbtn" data-action="export-company-excel" data-company-id="${selected.companyId}">📊 この企業のExcel (.xlsx)</button>` : ''}
+            <button type="button" class="sbtn sbtn-green" data-action="open-add-es">＋ 新しいESを追加</button>
+          </div>
         </div>
       `;
 
@@ -1701,7 +1958,7 @@
             </div>
             <div class="flex gap-2 flex-wrap">
               ${selected.status !== '提出済'
-                ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="submit-es-reward" data-es-id="${selected.id}">✅ 提出済にする（ななちゃん+50EXP）</button>`
+                ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="submit-es-reward" data-es-id="${selected.id}">✅ 提出済にする（+0.50 EXP）</button>`
                 : `<span class="tag tag-green">🎉 提出済＆ごほうび獲得済</span>`}
               <button type="button" class="sbtn sbtn-sm" data-action="add-es-question" data-es-id="${selected.id}">＋設問</button>
             </div>
@@ -1880,10 +2137,10 @@
     const pendingCount = getPendingEventsSortedAsc().length;
 
     const titles = {
-      folders: ['企業フォルダ', '夏インターン・説明会の締切を網羅'],
-      swipe: ['締切＆スワイプ', '右スワイプで提出済 → フォルダ＆育成UP'],
-      pet: [`${state.pet.name}（Lv.${petInfo.stage.level}）`, petInfo.isMax ? '👑 最高ランク・内定クイーン！' : `次の新衣装まであと ${petInfo.remain} EXP`],
-      es: ['ES・メモ', `提出済にすると${state.pet.name} +50 EXP`],
+      folders: ['企業フォルダ', '採用ページへ直行・締切網羅'],
+      swipe: ['締切＆スワイプ', '右スワイプで提出済 → +0.65 EXP'],
+      pet: [`${state.pet.name}（Lv.${petInfo.level}）`, `1/100永遠成長 ・ Lv.${petInfo.level + 1}まで ${petInfo.pct.toFixed(1)}%`],
+      es: ['ES・メモ', `提出済にすると${state.pet.name} +0.50 EXP`],
       sync: ['Gmail同期・予定', 'PC⇔iPhoneデータ同期＆カレンダー']
     };
     const [mt, ms] = titles[tab] || titles.pet;
@@ -1909,7 +2166,7 @@
       if (t.isCenter) {
         return `
           <button type="button" class="mobile-tab mobile-tab-center ${act ? 'active' : ''}" data-tab="pet" style="--tab-color:${t.color};">
-            <span class="mobile-pet-lvl-pill">Lv.${petInfo.stage.level}</span>
+            <span class="mobile-pet-lvl-pill">Lv.${petInfo.level}</span>
             <span class="mobile-pet-orb">
               ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
             </span>
@@ -2095,10 +2352,10 @@
             <select class="select" name="priority"><option value="S">S（第一志望群）</option><option value="A">A（本命）</option><option value="B">B（併願）</option></select>
           </div>
         </div>
-        <div class="field"><label>採用ページURL（任意）</label><input class="input" name="url" placeholder="https://..." /></div>
+        <div class="field"><label>採用ページURL（空欄なら公式採用検索リンクを自動生成）</label><input class="input" name="url" placeholder="https://..." /></div>
         <div class="flex justify-end gap-2">
           <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
-          <button type="submit" class="sbtn sbtn-blue">作成（ななちゃん +20 EXP）</button>
+          <button type="submit" class="sbtn sbtn-blue">作成（+0.20 EXP）</button>
         </div>
       </form>
     `);
@@ -2107,7 +2364,7 @@
   function openAddEventModal(presetCompanyId = '') {
     openModal(`
       <div class="flex justify-between items-center mb-3">
-        <h2 class="display-h2">🔥 締切・説明会を追加</h2>
+        <h2 class="display-h2">🔥 説明会・イベント・締切を追加</h2>
         <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
       <form id="formAddEvent" class="flex-col gap-3">
@@ -2128,11 +2385,12 @@
             </select>
           </div>
         </div>
-        <div class="field"><label>タイトル *</label><input class="input" name="title" required placeholder="例：夏インターン 1次ES提出締切" /></div>
+        <div class="field"><label>タイトル *</label><input class="input" name="title" required placeholder="例：夏インターン 1次ES提出締切 / 会社説明会" /></div>
         <div class="form-grid">
-          <div class="field"><label>締切日時 *</label><input class="input" type="datetime-local" name="dateTime" value="${toDtLocal()}" required /></div>
+          <div class="field"><label>締切・開催日時 *</label><input class="input" type="datetime-local" name="dateTime" value="${toDtLocal()}" required /></div>
           <div class="field"><label>場所・提出先</label><input class="input" name="location" placeholder="マイページ / Zoom" /></div>
         </div>
+        <div class="field"><label>説明会・応募ページURL（任意・空欄でも企業の採用リンク等から飛べます）</label><input class="input" name="url" placeholder="https://..." /></div>
         <div class="flex justify-end gap-2">
           <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
           <button type="submit" class="sbtn sbtn-red">追加する</button>
@@ -2166,11 +2424,12 @@
         <div class="field"><label>タイトル *</label><input class="input" name="title" required placeholder="例：【決定】1次Web面接 / 5days夏インターン" /></div>
         <div class="form-grid">
           <div class="field"><label>開始日時 *</label><input class="input" type="datetime-local" name="dateTime" value="${toDtLocal(offsetISO(72, 14, 0))}" required /></div>
-          <div class="field"><label>場所 / URL</label><input class="input" name="location" placeholder="Zoom / Google Meet" /></div>
+          <div class="field"><label>場所・会議ツール</label><input class="input" name="location" placeholder="Zoom / Google Meet" /></div>
         </div>
+        <div class="field"><label>参加URL・マイページURL（任意）</label><input class="input" name="url" placeholder="https://..." /></div>
         <div class="flex justify-end gap-2">
           <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
-          <button type="submit" class="sbtn sbtn-indigo">登録＆カレンダー同期（+80 EXP!）</button>
+          <button type="submit" class="sbtn sbtn-indigo">登録＆カレンダー同期（+0.80 EXP）</button>
         </div>
       </form>
     `);
@@ -2321,14 +2580,20 @@
 
     if (action === 'pet-tap') {
       playUiSound('pet');
-      state.pet.mood = Math.min(100, Number(state.pet.mood || 85) + 5);
       const curStage = window.CareerPet.getDisplayedStage(state.pet);
       const msgs = (curStage && curStage.lines && curStage.lines.length)
         ? curStage.lines
         : ['えへへ！ほっぺぷにっとありがとうっ！今日もいっしょに頑張ろうね✨'];
-      state.pet.lastActionText = msgs[Math.floor(Math.random() * msgs.length)];
+      rewardPet({
+        exp: 2, // 1/100 scale -> +0.02 EXP
+        coins: 0,
+        mood: 4,
+        icon: '💕',
+        label: `${state.pet.name}をぷにっと応援した`,
+        speech: msgs[Math.floor(Math.random() * msgs.length)]
+      });
       petJustHappy = true;
-      petPopText = '💖 ぷにっ♪';
+      petPopText = '💖 ぷにっ +0.02';
       saveState();
       render();
       setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1050);
@@ -2342,17 +2607,195 @@
       }
       state.pet.coins -= 10;
       const reward = rewardPet({
-        exp: 15,
+        exp: 15, // 1/100 scale -> +0.15 EXP
         coins: 0,
         mood: 15,
         icon: '🍰',
         label: 'ごほうびスイーツを差し入れた！',
-        speech: 'わぁっマカロン＆ケーキ！？おいし〜い！！+15 EXP うれしいっ♪'
+        speech: 'わぁっマカロン＆ケーキ！？おいし〜い！！+0.15 EXP コツコツ成長中っ♪'
       });
       playUiSound('yes');
       saveState();
       render();
-      showToast('🍰 スイーツを差し入れました！', `${state.pet.name} +${reward.expGain} EXP（残りコイン 🪙${state.pet.coins}）`, 'gold');
+      showToast('🍰 スイーツを差し入れました！', `${state.pet.name} +${reward.expGain.toFixed(2)} EXP（残りコイン 🪙${state.pet.coins}）`, 'gold');
+      return;
+    }
+
+    if (action === 'pet-random-evolve') {
+      if (Number(state.pet.coins || 0) < 15) {
+        showToast('コインが足りません（15🪙必要）', '締切スワイプやES提出でコインを貯めてね！', 'info');
+        return;
+      }
+      state.pet.coins -= 15;
+      const rolled = window.CareerPet.rollRandomVariation(state.pet, { unlockNew: true });
+      const info = window.CareerPet.getProgressInfo(state.pet);
+      state.pet.lastActionText = `じゃーん✨「${rolled.title}」×「${rolled.outfit.outfitName}」（${rolled.palette.name}）にランダム変化したよっ！`;
+      petJustHappy = true;
+      petPopText = '🎲 ランダム覚醒！';
+      playUiSound('evo');
+      saveState();
+      render();
+      setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1300);
+      showToast(
+        rolled.newlyUnlockedOutfit ? `🎉 新衣装「${rolled.outfit.outfitName}」解放！` : `🎲 ランダム新バリエーション覚醒！`,
+        `称号「${rolled.title}」・${rolled.palette.name}・${rolled.acc.emoji}${rolled.acc.name}（Lv.${info.level}）`,
+        'gold'
+      );
+      return;
+    }
+
+    if (action === 'pet-free-shuffle') {
+      const rolled = window.CareerPet.rollRandomVariation(state.pet, { unlockNew: false });
+      state.pet.lastActionText = `解放済みの衣装から「${rolled.outfit.outfitName}」×「${rolled.title}」に着替えたよっ✨`;
+      petJustHappy = true;
+      petPopText = '🎲 ランダム着替♪';
+      playUiSound('pet');
+      saveState();
+      render();
+      setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1050);
+      return;
+    }
+
+    if (action === 'select-palette') {
+      const pid = actEl.getAttribute('data-palette');
+      const pal = window.CareerPet.getPalette(pid);
+      state.pet.currentPaletteId = pal.id;
+      playUiSound('select');
+      saveState();
+      render();
+      showToast('ステージカラーを変更！', `${pal.name} に切り替えました`, 'gold');
+      return;
+    }
+
+    if (action === 'apply-gallery') {
+      const gid = actEl.getAttribute('data-gid');
+      const entry = (state.pet.endlessGallery || []).find((g) => g.id === gid);
+      if (!entry) return;
+      state.pet.preferredOutfitId = entry.outfitId;
+      state.pet.currentPaletteId = entry.paletteId;
+      state.pet.equippedAccessory = entry.accId;
+      state.pet.currentTitle = entry.title;
+      state.pet.lastActionText = `思い出の「${entry.title}」スタイルに変身したよっ✨`;
+      playUiSound('pet');
+      saveState();
+      render();
+      showToast('スタイルを呼び出しました！', `「${entry.title}」に変更`, 'gold');
+      return;
+    }
+
+    if (action === 'set-analysis-cat') {
+      playUiSound('select');
+      state.ui.analysisCategory = actEl.getAttribute('data-cat');
+      render();
+      return;
+    }
+
+    if (action === 'run-self-analysis') {
+      state.ui.activeTab = 'pet';
+      state.ui.petSubTab = 'analysis';
+      const cat = state.ui.analysisCategory || 'pr';
+      const report = window.CareerPet.generateSelfAnalysis(state, cat);
+      const reward = rewardPet({
+        exp: 10, // 1/100 scale -> +0.10 EXP
+        coins: 5,
+        mood: 6,
+        intellect: 5,
+        icon: '🔮',
+        label: `自己分析文章を生成（${report.categoryLabel}）`,
+        speech: report.partnerComment
+      });
+      playUiSound('yes');
+      saveState();
+      render();
+      showToast(`🔮 ${report.categoryLabel}の分析文章を生成しました！`, `${state.pet.name} +${reward.expGain.toFixed(2)} EXP ＆ 🪙+5`, 'gold');
+      return;
+    }
+
+    if (action === 'copy-analysis-text') {
+      const ta = document.getElementById('latestAnalysisText');
+      if (ta) copyText(ta.value, '自己分析文章をコピーしました');
+      return;
+    }
+
+    if (action === 'copy-analysis-item') {
+      const item = (state.pet.analysisHistory || []).find((r) => r.id === actEl.getAttribute('data-id'));
+      if (item) copyText(item.text, `${item.title} をコピーしました`);
+      return;
+    }
+
+    if (action === 'save-analysis-to-es') {
+      const ta = document.getElementById('latestAnalysisText');
+      const reports = state.pet.analysisHistory || [];
+      const latest = reports.find((r) => r.id === (ta && ta.getAttribute('data-analysis-id'))) || reports[0];
+      if (!latest) return;
+      const bodyText = ta ? ta.value : latest.text;
+      const cmpId = (state.companies[0] && state.companies[0].id) || '';
+      const es = {
+        id: uid('es'),
+        companyId: cmpId,
+        title: `【${state.pet.name}自己分析】${latest.title}`,
+        status: '下書き',
+        rewardedSubmit: false,
+        deadline: offsetISO(120, 23, 59),
+        memo: `タイプ診断：${latest.archetype}\n${latest.partnerComment}`,
+        questions: [{ id: uid('q'), prompt: `${latest.categoryLabel}（自動分析ベース）`, limit: 400, answer: bodyText }]
+      };
+      state.esList.unshift(es);
+      state.ui.selectedEsId = es.id;
+      saveState();
+      playUiSound('yes');
+      showToast('✍️ ES・メモへ保存しました！', '「ES・メモ」タブ＆PC版Excelでそのまま編集・出力できます', 'ok');
+      render();
+      return;
+    }
+
+    if (action === 'export-company-excel') {
+      const cid = actEl.getAttribute('data-company-id') || state.ui.openFolderId;
+      const cmp = getCompany(cid);
+      if (!cmp) return;
+      const compEvs = state.events.filter((ev) => ev.companyId === cmp.id).sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime));
+      const compEs = state.esList.filter((es) => es.companyId === cmp.id);
+      const fname = window.CareerExcel.downloadCompanyWorkbook(cmp, compEvs, compEs, state.pet.analysisHistory || []);
+      playUiSound('yes');
+      showToast('📊 Excel (.xlsx) を作成しました！', `${fname} をダウンロードしました（3シート構成）`, 'ok');
+      return;
+    }
+
+    if (action === 'export-all-excel') {
+      const fname = window.CareerExcel.downloadAllCompaniesWorkbook(state);
+      playUiSound('yes');
+      showToast('📊 全企業まとめExcel (.xlsx) を作成しました！', `${fname} をダウンロードしました`, 'ok');
+      return;
+    }
+
+    if (action === 'add-excel-es-row') {
+      const cid = actEl.getAttribute('data-company-id') || state.ui.openFolderId;
+      const cmp = getCompany(cid);
+      if (!cmp) return;
+      let targetEs = state.esList.find((es) => es.companyId === cmp.id);
+      if (!targetEs) {
+        targetEs = {
+          id: uid('es'),
+          companyId: cmp.id,
+          title: `${cmp.name} 29卒ES`,
+          status: '下書き',
+          rewardedSubmit: false,
+          deadline: offsetISO(96, 23, 59),
+          memo: '',
+          questions: []
+        };
+        state.esList.unshift(targetEs);
+      }
+      targetEs.questions.push({
+        id: uid('q'),
+        prompt: '志望動機・ガクチカなど設問を入力',
+        limit: 400,
+        answer: ''
+      });
+      saveState();
+      playUiSound('select');
+      render();
+      showToast('ES行を追加しました', '表の中で直接入力してExcel (.xlsx) へ出力できます', 'ok');
       return;
     }
 
@@ -2402,6 +2845,7 @@
     }
 
     if (action === 'open-folder' || action === 'jump-folder') {
+      if (e.target.closest('a')) return;
       playUiSound('select');
       state.ui.activeTab = 'folders';
       state.ui.openFolderId = actEl.getAttribute('data-company-id');
@@ -2478,10 +2922,10 @@
           esSubmit: true,
           icon: '✍️',
           label: `ES提出完了「${es.title}」`,
-          speech: 'ESを仕上げて提出できたね！ちせいがグンと伸びたよ！+50 EXP！'
+          speech: 'ESを仕上げて提出できたね！ちせいがグンと伸びたよ！+0.50 EXP コツコツ成長中っ✨'
         });
         playUiSound('yes');
-        showToast(`✍️ ES提出完了！ななちゃん +${reward.expGain} EXP！`, 'ESちせい＋25 ＆ コイン+30 を獲得しました！', 'gold');
+        showToast(`✍️ ES提出完了！${state.pet.name} +${reward.expGain.toFixed(2)} EXP！`, 'ESちせい＋25 ＆ コイン+30 を獲得しました！', 'gold');
       }
       saveState();
       render();
@@ -2624,9 +3068,39 @@
       render();
       return;
     }
+    if (t.hasAttribute('data-company-url')) {
+      const c = getCompany(t.getAttribute('data-company-url'));
+      if (c) {
+        c.url = t.value.trim();
+        saveState();
+        const link = document.querySelector(`[data-company-rec-link="${c.id}"]`);
+        if (link) {
+          const rec = getCompanyRecruitUrl(c);
+          link.setAttribute('href', rec.url);
+          link.textContent = rec.label;
+        }
+      }
+      return;
+    }
     if (t.hasAttribute('data-company-memo')) {
       const c = getCompany(t.getAttribute('data-company-memo'));
       if (c) { c.memo = t.value; saveState(); }
+      return;
+    }
+    if (t.hasAttribute('data-excel-es-title')) {
+      const es = state.esList.find((x) => x.id === t.getAttribute('data-excel-es-title'));
+      if (es) { es.title = t.value; saveState(); }
+      return;
+    }
+    if (t.hasAttribute('data-excel-q-prompt')) {
+      const es = state.esList.find((x) => x.id === t.getAttribute('data-es-id'));
+      const q = es && es.questions.find((x) => x.id === t.getAttribute('data-excel-q-prompt'));
+      if (q) { q.prompt = t.value; saveState(); }
+      return;
+    }
+    if (t.hasAttribute('data-analysis-id')) {
+      const rep = (state.pet.analysisHistory || []).find((r) => r.id === t.getAttribute('data-analysis-id'));
+      if (rep) { rep.text = t.value; saveState(); }
       return;
     }
     if (t.hasAttribute('data-es-memo')) {
@@ -2635,24 +3109,31 @@
       return;
     }
     if (t.hasAttribute('data-es-q-answer')) {
+      const qId = t.getAttribute('data-es-q-answer');
       const es = state.esList.find((x) => x.id === t.getAttribute('data-es-id'));
-      const q = es && es.questions.find((x) => x.id === t.getAttribute('data-es-q-answer'));
+      const q = es && es.questions.find((x) => x.id === qId);
       if (q) {
         q.answer = t.value;
         saveState();
+        const len = q.answer.length;
+        const limit = q.limit || 400;
+        const excelBadge = document.querySelector(`[data-excel-count="${qId}"]`);
+        if (excelBadge) {
+          excelBadge.textContent = `${len}/${limit}`;
+          excelBadge.className = `tag ${len > limit ? 'tag-red' : 'tag-green'} mono`;
+        }
         const card = t.closest('.sakurai-card');
-        if (card) {
+        if (card && !t.closest('.excel-table')) {
           const badge = card.querySelector('.tag');
           const fill = card.querySelector('.gauge-fill');
-          const len = q.answer.length;
-          const pct = Math.min(100, Math.round((len / Math.max(1, q.limit)) * 100));
+          const pct = Math.min(100, Math.round((len / Math.max(1, limit)) * 100));
           if (badge) {
-            badge.textContent = `${len} / ${q.limit}字`;
-            badge.className = `tag ${len > q.limit ? 'tag-red' : 'tag-mode'} mono`;
+            badge.textContent = `${len} / ${limit}字`;
+            badge.className = `tag ${len > limit ? 'tag-red' : 'tag-mode'} mono`;
           }
           if (fill) {
             fill.style.width = `${pct}%`;
-            fill.style.background = len > q.limit ? 'var(--red)' : '';
+            fill.style.background = len > limit ? 'var(--red)' : '';
           }
         }
       }
@@ -2661,6 +3142,30 @@
 
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.hasAttribute('data-excel-es-status')) {
+      const es = state.esList.find((x) => x.id === t.getAttribute('data-excel-es-status'));
+      if (es) {
+        es.status = t.value;
+        if (es.status === '提出済' && !es.rewardedSubmit) {
+          es.rewardedSubmit = true;
+          const reward = rewardPet({
+            exp: 50,
+            coins: 30,
+            mood: 15,
+            intellect: 25,
+            esSubmit: true,
+            icon: '✍️',
+            label: `ES提出完了「${es.title}」`,
+            speech: 'ExcelシートからES提出完了！ちせいが伸びて +0.50 EXP コツコツ成長中っ✨'
+          });
+          playUiSound('yes');
+          showToast(`✍️ ES提出完了！${state.pet.name} +${reward.expGain.toFixed(2)} EXP！`, 'ESちせい＋25 ＆ コイン+30 を獲得しました！', 'gold');
+        }
+        saveState();
+        render();
+      }
+      return;
+    }
     const act = t.getAttribute('data-action');
     if (act === 'select-es-dropdown') {
       state.ui.selectedEsId = t.value;
@@ -2714,11 +3219,11 @@
       state.companies.unshift(cmp);
       state.ui.activeTab = 'folders';
       state.ui.openFolderId = cmp.id;
-      rewardPet({ exp: 20, coins: 10, mood: 6, icon: '📂', label: `企業フォルダ「${cmp.name}」を追加` });
+      const reward = rewardPet({ exp: 20, coins: 10, mood: 6, icon: '📂', label: `企業フォルダ「${cmp.name}」を追加` });
       saveState();
       closeModal();
       render();
-      showToast('企業フォルダを作成しました！', `${cmp.name}（ななちゃん +20 EXP）`, 'gold');
+      showToast('企業フォルダを作成しました！', `${cmp.name}（${state.pet.name} +${reward.expGain.toFixed(2)} EXP）`, 'gold');
       return;
     }
 
@@ -2734,7 +3239,7 @@
         dateTime: dt,
         endDateTime: addHoursISO(dt, 1),
         location: String(fd.get('location') || 'オンライン').trim(),
-        url: '',
+        url: String(fd.get('url') || '').trim(),
         done: false,
         submittedAt: null,
         submittedVia: null,
@@ -2764,7 +3269,7 @@
         dateTime: dt,
         endDateTime: addHoursISO(dt, 1),
         location: String(fd.get('location') || 'オンライン').trim(),
-        url: '',
+        url: String(fd.get('url') || '').trim(),
         done: false,
         submittedAt: null,
         submittedVia: null,
@@ -2782,13 +3287,13 @@
         intellect: 15,
         icon: '🎉',
         label: `決定登録「${ev.title}」`,
-        speech: 'おめでとう！！面談・インターン決定すごい！！ +80 EXP！！'
+        speech: 'おめでとう！！面談・インターン決定すごい！！ +0.80 EXP コツコツ成長中っ✨'
       });
       syncEventToGoogleCalendar(ev, !window.CareerSync.isTokenValid());
       saveState();
       closeModal();
       render();
-      showToast(`🎉 決定を登録！ななちゃん +${reward.expGain} EXP！`, `${ev.title} をカレンダーと連携しました`, 'gold');
+      showToast(`🎉 決定を登録！${state.pet.name} +${reward.expGain.toFixed(2)} EXP！`, `${ev.title} をカレンダーと連携しました`, 'gold');
       return;
     }
 
