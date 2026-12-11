@@ -30,11 +30,11 @@
   --red-soft: #fff1f2;
   --red-border: #fecdd3;
 
-  --gold: #ea580c;
-  --gold-bright: #f59e0b;
-  --gold-dark: #c2410c;
-  --gold-soft: #fff7ed;
-  --gold-border: #fed7aa;
+  --gold: #db2777;
+  --gold-bright: #ec4899;
+  --gold-dark: #be185d;
+  --gold-soft: #fdf2f8;
+  --gold-border: #fbcfe8;
 
   --green: #059669;
   --green-dark: #047857;
@@ -606,31 +606,39 @@ a:hover { text-decoration: underline; }
   color: #ffffff;
 }
 
-/* CENTER TAB: Elevated Living Tamagotchi Button! */
+/* CENTER TAB: Elevated Living 2D Puni-Chara Idol Button! */
 .nav-tab-center {
-  background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 100%);
+  background: linear-gradient(135deg, #fdf2f8 0%, #ecfdf5 100%);
   border: 3px solid var(--gold);
   border-bottom-width: 6px;
-  padding: 7px 14px;
+  padding: 6px 14px;
   gap: 10px;
 }
 
 .nav-tab-center.active {
-  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+  background: linear-gradient(135deg, #ec4899 0%, #db2777 100%);
   border-color: var(--ink-black);
   color: #ffffff;
 }
 
 .tab-pet-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: #ffffff;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #fff1f2 0%, #ecfdf5 100%);
   border: 2px solid var(--ink-black);
   display: grid;
   place-items: center;
   flex-shrink: 0;
   overflow: hidden;
+}
+
+.tab-pet-avatar .puni-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
 }
 
 .tab-pet-meta {
@@ -736,14 +744,16 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   box-shadow: 0 6px 0 rgba(15, 23, 42, 0.14);
 }
 
-/* Crisp Tamagotchi LCD-meets-Nintendo Habitat Window */
+/* Shiny Idol 2D Puni-Chara Stage Window */
 .pet-lcd-screen {
   position: relative;
   border-radius: 20px;
   border: 3px solid var(--ink-black);
-  background: linear-gradient(180deg, #e0f2fe 0%, #fef9c3 68%, #dcfce7 68%, #bbf7d0 100%);
-  padding: 16px 16px 20px;
-  min-height: 270px;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(180deg, #fce7f3 0%, #fffbeb 54%, #d1fae5 75%, #a7f3d0 100%);
+  padding: 14px 14px 18px;
+  min-height: 300px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -753,7 +763,7 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
 }
 
 .pet-lcd-screen.mood-pinch {
-  background: linear-gradient(180deg, #ffe4e6 0%, #fff1f2 68%, #fecdd3 68%, #fda4af 100%);
+  background: linear-gradient(180deg, #ffe4e6 0%, #fff1f2 66%, #fecdd3 76%, #fda4af 100%);
 }
 
 .pet-lcd-hud {
@@ -762,11 +772,11 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  z-index: 2;
+  z-index: 4;
 }
 
 .pet-lcd-pill {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   border: 2px solid var(--ink-black);
   border-radius: 10px;
   padding: 4px 11px;
@@ -778,16 +788,16 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
 
 .pet-speech-bubble {
   position: relative;
-  z-index: 2;
+  z-index: 4;
   background: #ffffff;
   border: 2.5px solid var(--ink-black);
   border-radius: 16px;
-  padding: 10px 16px;
-  font-size: 14.5px;
+  padding: 9px 14px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--ink-black);
   text-align: center;
-  max-width: 96%;
+  max-width: 98%;
   box-shadow: 0 3px 0 rgba(15, 23, 42, 0.1);
 }
 
@@ -795,88 +805,111 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   position: relative;
   background: transparent;
   border: none;
-  padding: 4px;
-  width: 164px;
-  height: 164px;
+  padding: 0;
+  width: 210px;
+  height: 205px;
   display: grid;
   place-items: center;
   cursor: pointer;
-  z-index: 2;
+  z-index: 3;
 }
 
-.pet-creature-svg {
+.puni-sprite-wrap {
+  position: relative;
+  width: 196px;
+  height: 196px;
+  display: grid;
+  place-items: center;
+}
+
+.puni-body-img {
+  width: 190px;
+  height: 190px;
+  object-fit: contain;
   display: block;
-  filter: drop-shadow(0 4px 0 rgba(15, 23, 42, 0.14));
-  animation: petIdle 2.2s ease-in-out infinite;
   transform-origin: center bottom;
+  filter: drop-shadow(0 8px 10px rgba(15, 23, 42, 0.16));
+  animation: puniBreath 2.4s ease-in-out infinite;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-.pet-creature-btn .pet-creature-svg {
-  width: 148px;
-  height: 148px;
+.puni-body-img.is-happy {
+  animation: puniSquishJump 0.56s cubic-bezier(0.22, 1, 0.36, 1) 2 !important;
 }
 
-.tab-pet-avatar .pet-creature-svg {
-  width: 34px;
-  height: 34px;
-  filter: none;
+@keyframes puniBreath {
+  0%, 100% { transform: translateY(0) scaleX(1) scaleY(1); }
+  50% { transform: translateY(-5px) scaleX(0.975) scaleY(1.03); }
 }
 
-.mobile-pet-orb .pet-creature-svg {
-  width: 46px;
-  height: 46px;
-  filter: none;
+@keyframes puniSquishJump {
+  0% { transform: translateY(0) scaleX(1) scaleY(1); }
+  20% { transform: translateY(4px) scaleX(1.1) scaleY(0.88); }
+  55% { transform: translateY(-20px) scaleX(0.94) scaleY(1.08); }
+  82% { transform: translateY(3px) scaleX(1.06) scaleY(0.93); }
+  100% { transform: translateY(0) scaleX(1) scaleY(1); }
 }
 
-.dex-card .pet-creature-svg {
-  width: 64px;
-  height: 64px;
-  animation: none;
+/* Floating Shiny Idol Stage Effects around the 2D puni-chara */
+.puni-fx-layer {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  z-index: 4;
 }
 
-.pet-creature-svg.stage-egg {
-  animation: eggWobble 2s ease-in-out infinite;
+.puni-fx-dot {
+  position: absolute;
+  font-size: 20px;
+  line-height: 1;
+  animation: puniFxFloat 2.6s ease-in-out infinite;
+}
+.puni-fx-dot.d1 { top: 8%; left: 6%; animation-delay: 0s; }
+.puni-fx-dot.d2 { top: 12%; right: 6%; animation-delay: 0.6s; }
+.puni-fx-dot.d3 { bottom: 26%; left: 4%; animation-delay: 1.2s; font-size: 17px; }
+.puni-fx-dot.d4 { bottom: 22%; right: 6%; animation-delay: 1.8s; font-size: 18px; }
+
+@keyframes puniFxFloat {
+  0%, 100% { transform: translateY(0) scale(0.9) rotate(-6deg); opacity: 0.78; }
+  50% { transform: translateY(-10px) scale(1.18) rotate(8deg); opacity: 1; }
 }
 
-.pet-creature-svg.is-happy {
-  animation: petJump 0.52s cubic-bezier(0.22, 1, 0.36, 1) 2 !important;
+.puni-pinch-sweat {
+  position: absolute;
+  top: 14%;
+  right: 12%;
+  font-size: 24px;
+  z-index: 6;
+  animation: puniFxFloat 1.2s ease-in-out infinite;
 }
 
-@keyframes petIdle {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-7px) scaleY(1.03); }
-}
-
-@keyframes eggWobble {
-  0%, 100% { transform: rotate(0deg); }
-  20% { transform: rotate(-6deg); }
-  40% { transform: rotate(6deg); }
-  55% { transform: rotate(-3deg); }
-  70% { transform: rotate(0deg); }
-}
-
-@keyframes petJump {
-  0%, 100% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-22px) scale(1.08); }
+.puni-dex-img {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  display: block;
 }
 
 /* Floating Heart Burst on Tap/Feed */
 .pet-float-pop {
   position: absolute;
-  top: 26%;
+  top: 6%;
   left: 50%;
   transform: translateX(-50%);
   font-family: var(--font-display);
-  font-size: 20px;
-  color: var(--red);
+  font-size: 19px;
+  color: var(--gold);
+  text-shadow: 0 2px 0 #fff, 0 -2px 0 #fff, 2px 0 0 #fff, -2px 0 0 #fff;
   pointer-events: none;
   z-index: 10;
-  animation: floatUpPop 0.9s ease-out forwards;
+  white-space: nowrap;
+  animation: floatUpPop 0.95s ease-out forwards;
 }
 
 @keyframes floatUpPop {
-  0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
-  100% { opacity: 0; transform: translate(-50%, -46px) scale(1.25); }
+  0% { opacity: 1; transform: translate(-50%, 0) scale(0.82); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(1.22); }
 }
 
 .pet-stats-row {
@@ -913,9 +946,16 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
 
 .pet-actions-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin-top: 14px;
+}
+
+.pet-actions-row .sbtn {
+  padding: 11px 8px;
+  font-size: 13.5px;
+  min-width: 0;
+  gap: 5px;
 }
 
 /* Demand / Mission Reward Cards */
@@ -967,7 +1007,7 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   background: var(--gold-soft);
 }
 
-/* Evolution Dex Grid */
+/* Evolution / Outfit Dex Grid */
 .dex-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
@@ -988,9 +1028,28 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   background: var(--bg-soft);
   opacity: 0.72;
 }
-.dex-card.is-locked svg {
-  filter: brightness(0) opacity(0.28);
+.dex-card.is-locked img {
+  filter: brightness(0) opacity(0.24);
 }
+
+/* Friendly Collapsible Guide inside Gmail Sync Modal */
+.sync-details {
+  border: 2px solid var(--indigo-border);
+  background: var(--indigo-soft);
+  border-radius: 15px;
+  padding: 12px 14px;
+}
+.sync-details summary {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--indigo-dark);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sync-details summary::-webkit-details-marker { display: none; }
 
 /* =========================================================
    TAB 1: 企業フォルダ (SAKURAI BLUE — CLEAN 3-LAYER CARDS)
@@ -1496,18 +1555,18 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   place-items: center;
 }
 
-/* CENTER TAMAGOTCHI DOCK BUTTON (Elevated & Expressive!) */
+/* CENTER 2D PUNI-CHARA IDOL DOCK BUTTON (Elevated & Expressive!) */
 .mobile-tab-center {
   position: relative;
-  margin-top: -22px;
+  margin-top: -24px;
   padding-top: 0;
 }
 
 .mobile-pet-orb {
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
   border-radius: 999px;
-  background: linear-gradient(145deg, #fff7ed 0%, #fde68a 100%);
+  background: linear-gradient(155deg, #fdf2f8 0%, #d1fae5 100%);
   border: 3px solid var(--ink-black);
   box-shadow: 0 4px 0 var(--gold-dark);
   display: grid;
@@ -1516,8 +1575,16 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   transition: transform 0.12s ease;
 }
 
+.mobile-pet-orb .puni-face-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
 .mobile-tab-center.active .mobile-pet-orb {
-  background: linear-gradient(145deg, #ffffff 0%, #fef08a 100%);
+  background: linear-gradient(155deg, #ffffff 0%, #fbcfe8 100%);
   border-color: var(--ink-black);
   box-shadow: 0 4px 0 var(--gold-dark), 0 0 0 3px var(--gold);
   transform: scale(1.06);

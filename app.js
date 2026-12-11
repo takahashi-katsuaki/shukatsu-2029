@@ -32,12 +32,12 @@
     },
     {
       id: 'pet',
-      label: 'キャリっち',
-      pcLabel: 'キャリっち育成',
-      icon: '🥚',
-      color: '#ea580c',
+      label: 'ななちゃん',
+      pcLabel: 'ななちゃん育成',
+      icon: '✨',
+      color: '#db2777',
       isCenter: true,
-      help: 'ES提出や締切を守るたびに成長・進化する相棒のお部屋です'
+      help: 'ES提出や締切を守るたびに新衣装へランクアップする2Dぷにキャラのお部屋です'
     },
     {
       id: 'es',
@@ -366,7 +366,7 @@
         gcal: { ...seed.gcal, ...(parsed.gcal || {}) },
         profile: { ...seed.profile, ...(parsed.profile || {}) },
         reminderSettings: { ...seed.reminderSettings, ...(parsed.reminderSettings || {}) },
-        pet: { ...seed.pet, ...(parsed.pet || {}) },
+        pet: window.CareerPet.normalizePet(parsed.pet),
         swipeSession: { ...seed.swipeSession, ...(parsed.swipeSession || {}) },
         ui: { ...seed.ui, ...(parsed.ui || {}) }
       };
@@ -416,7 +416,7 @@
     if (remote.profile) state.profile = { ...state.profile, ...remote.profile };
     if (remote.reminderSettings) state.reminderSettings = { ...state.reminderSettings, ...remote.reminderSettings };
     if (remote.gcal) state.gcal = { ...state.gcal, ...remote.gcal };
-    if (remote.pet) state.pet = { ...window.CareerPet.createDefaultPet(), ...remote.pet };
+    if (remote.pet) state.pet = window.CareerPet.normalizePet(remote.pet);
     state.sync.updatedAt = remote.updatedAt || new Date().toISOString();
     state.auth.lastCloudSyncAt = new Date().toISOString();
     saveState({ skipCloudPush: true, keepTimestamp: true });
@@ -552,7 +552,7 @@
     if (!stack) return;
     const el = document.createElement('div');
     el.className = `toast ${variant}`;
-    const icon = variant === 'urgent' ? '🚨' : variant === 'gold' ? '🥚' : variant === 'info' ? '☁️' : '✅';
+    const icon = variant === 'urgent' ? '🚨' : variant === 'gold' ? '✨' : variant === 'info' ? '☁️' : '✅';
     el.innerHTML = `
       <div style="font-size:20px;line-height:1.1;">${icon}</div>
       <div style="flex:1;min-width:0;">
@@ -572,7 +572,7 @@
     const urgent = getPendingEventsSortedAsc()[0];
     const cmp = urgent ? getCompany(urgent.companyId) : null;
     const title = urgent ? `【${getTimeDiffInfo(urgent.dateTime).label}】${cmp ? cmp.name : '締切リマインド'}` : '【キャリパス29】通知テスト';
-    const body = urgent ? `${urgent.title}（${formatDateJP(urgent.dateTime)}）` : '未提出の締切はゼロです！キャリっちも喜んでいます。';
+    const body = urgent ? `${urgent.title}（${formatDateJP(urgent.dateTime)}）` : `未提出の締切はゼロ！${state.pet.name}も大喜びだよ♪`;
     const banner = document.getElementById('iosPushBanner');
     if (state.ui.deviceMode === 'mobile' && banner) {
       document.getElementById('iosPushTitle').textContent = title;
@@ -595,18 +595,18 @@
     root.classList.remove('hidden');
     root.innerHTML = `
       <div class="evo-dialog">
-        <div class="sakurai-kicker" style="background:var(--gold-soft);color:var(--gold-dark);border-color:var(--gold-border);">EVOLUTION!!</div>
-        <h2 class="display-h1" style="margin:10px 0 6px;color:var(--gold-dark);">🎉 キャリっちが進化！</h2>
-        <div style="font-size:15px;font-weight:900;color:var(--ink-body);margin-bottom:14px;">
+        <div class="sakurai-kicker" style="background:var(--gold-soft);color:var(--gold-dark);border-color:var(--gold-border);">RANK UP!! NEW OUTFIT</div>
+        <h2 class="display-h1" style="margin:10px 0 6px;color:var(--gold-dark);">✨ ${esc(state.pet.name)}が新衣装に！</h2>
+        <div style="font-size:15px;font-weight:900;color:var(--ink-body);margin-bottom:8px;">
           ${esc(result.beforeStage.name)} → <span style="color:var(--gold-dark);font-size:18px;">${esc(result.afterStage.name)}</span>
         </div>
-        <div style="margin:8px auto 12px;display:grid;place-items:center;">
-          ${window.CareerPet.renderCreatureSvg(result.afterStage.id, { size: 156, accessory: state.pet.equippedAccessory, isHappy: true })}
+        <div style="margin:6px auto 10px;display:grid;place-items:center;">
+          ${window.CareerPet.renderCreatureSvg(result.afterStage.id, { mode: 'full', accessory: state.pet.equippedAccessory, isHappy: true })}
         </div>
-        <div class="tag tag-black" style="margin-bottom:10px;">Lv.${result.afterStage.level}・${esc(result.afterStage.title)}</div>
+        <div class="tag tag-black" style="margin-bottom:10px;">Lv.${result.afterStage.level}・${esc(result.afterStage.outfitName)}</div>
         <p style="margin:0 0 18px;font-size:14.5px;font-weight:700;color:var(--ink-body);">${esc(result.afterStage.desc)}</p>
-        <div class="flex gap-2 justify-center">
-          <button type="button" class="sbtn sbtn-gold" data-action="evo-goto-pet">🥚 育成ルームで見る</button>
+        <div class="flex gap-2 justify-center flex-wrap">
+          <button type="button" class="sbtn sbtn-gold" data-action="evo-goto-pet">✨ 育成ルームで見る</button>
           <button type="button" class="sbtn sbtn-ghost" data-action="close-evo">スキップして閉じる</button>
         </div>
       </div>
@@ -872,7 +872,7 @@
 
       playUiSound('yes');
       showToast(
-        `✅ 提出済 → フォルダ反映 ＆ キャリっち +${reward.expGain} EXP！`,
+        `✅ 提出済 → フォルダ反映 ＆ ななちゃん +${reward.expGain} EXP！`,
         `${cmp ? `「${cmp.name}」` : ''}に反映${wasOnTime ? '（⏰期限厳守ボーナス付）' : ''}`,
         'gold'
       );
@@ -960,10 +960,10 @@
           <button type="button" class="nav-tab nav-tab-center ${act ? 'active' : ''}"
             data-tab="${t.id}" data-help="${esc(t.help)}" style="--tab-color:${t.color};">
             <span class="tab-pet-avatar">
-              ${window.CareerPet.renderCreatureSvg(petInfo.stage.id, { size: 36, accessory: state.pet.equippedAccessory, isPinch })}
+              ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
             </span>
             <span class="tab-pet-meta">
-              <span class="tab-pet-name">${esc(state.pet.name || 'キャリっち')}</span>
+              <span class="tab-pet-name">${esc(state.pet.name || 'ななちゃん')}</span>
               <span class="tab-pet-lvl">Lv.${petInfo.stage.level} ・ ${petInfo.stage.name}</span>
             </span>
           </button>
@@ -988,14 +988,14 @@
   }
 
   // =========================================================
-  // VIEW 3 (CENTER TAB): キャリっち 就活たまごっち育成ルーム !!
+  // VIEW 3 (CENTER TAB): 2Dぷにキャラ美少女アイドル育成ルーム !!
   // =========================================================
   function getPetDynamicSpeech(petInfo) {
     const overdue = getOverduePendingEvents();
     const nextPending = getPendingEventsSortedAsc()[0];
     if (overdue.length > 0) {
       const c = getCompany(overdue[0].companyId);
-      return `💦 ${c ? c.name : ''}の締切が過ぎちゃってるよ！提出チェックしよう！`;
+      return `💦 あわわ！${c ? c.name : ''}の締切が過ぎちゃってるよ！今すぐ提出チェックしよっ！`;
     }
     if (state.pet.lastActionText) {
       return state.pet.lastActionText;
@@ -1003,9 +1003,9 @@
     if (nextPending) {
       const c = getCompany(nextPending.companyId);
       const td = getTimeDiffInfo(nextPending.dateTime);
-      return `次は ${c ? c.name : ''}（${td.label}）！期限前に提出できたら成長するよ！`;
+      return `次は ${c ? c.name : ''}（${td.label}）だね！期限前に出せたら私もっと可愛くなれるよっ✨`;
     }
-    return `すべての締切をクリア！${petInfo.stage.name}も大喜びだよ！`;
+    return `すべての締切クリアっ！えへへ、あなたってほんと頼りになるね✨`;
   }
 
   function viewPet(isMobile = false) {
@@ -1026,25 +1026,25 @@
 
           <div class="pet-speech-bubble">${esc(speech)}</div>
 
-          <button type="button" class="pet-creature-btn" data-action="pet-tap" data-help="キャリっちをなでてごきげんを上げます">
+          <button type="button" class="pet-creature-btn" data-action="pet-tap" data-help="タップしてほっぺをぷにっとすると応援してくれます">
             ${petPopText ? `<span class="pet-float-pop">${esc(petPopText)}</span>` : ''}
-            ${window.CareerPet.renderCreatureSvg(petInfo.stage.id, {
-              size: isMobile ? 142 : 154,
+            ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, {
+              mode: 'full',
               accessory: state.pet.equippedAccessory,
               isPinch,
               isHappy: petJustHappy
             })}
           </button>
 
-          <div style="width:100%;z-index:2;">
+          <div style="width:100%;z-index:4;">
             <div class="flex justify-between items-center" style="font-size:13px;font-weight:900;margin-bottom:5px;">
               <span class="pixel-font">EXP ${petInfo.exp}</span>
               <span style="color:var(--gold-dark);">
-                ${petInfo.isMax ? '✨ 最終進化に到達！' : `次の進化まで あと ${petInfo.remain} EXP`}
+                ${petInfo.isMax ? '👑 最高ランク・内定クイーン！' : `次の新衣装まで あと ${petInfo.remain} EXP`}
               </span>
             </div>
             <div class="gauge-track" style="height:14px;border-color:var(--ink-black);background:#fff;">
-              <div class="gauge-fill" style="width:${petInfo.pct}%;background:linear-gradient(90deg,#f59e0b,#ea580c);"></div>
+              <div class="gauge-fill" style="width:${petInfo.pct}%;background:linear-gradient(90deg,#ec4899,#f59e0b);"></div>
             </div>
           </div>
         </div>
@@ -1059,17 +1059,17 @@
             <div class="pet-stat-lbl">ESちせい</div>
           </div>
           <div class="pet-stat-box">
-            <div class="pet-stat-val">❤️ ${state.pet.mood}%</div>
-            <div class="pet-stat-lbl">ごきげん</div>
+            <div class="pet-stat-val">💖 ${state.pet.mood}%</div>
+            <div class="pet-stat-lbl">しんあい度</div>
           </div>
         </div>
 
         <div class="pet-actions-row">
-          <button type="button" class="sbtn sbtn-gold" data-action="pet-feed" data-help="提出で貯めたコイン10枚でおやつをあげてEXPを増やします">
-            🍙 おやつ (10🪙)
+          <button type="button" class="sbtn sbtn-gold" data-action="pet-feed" data-help="提出で貯めたコイン10枚でスイーツを差し入れてEXPを増やします">
+            🍰 スイーツ (10🪙)
           </button>
-          <button type="button" class="sbtn" data-action="pet-tap" data-help="キャリっちをなでて応援してもらいます">
-            ❤️ なでる
+          <button type="button" class="sbtn" data-action="pet-tap" data-help="ほっぺをぷにっとして応援ボイスをもらいます">
+            💕 ぷにっと応援
           </button>
         </div>
       </div>
@@ -1080,8 +1080,8 @@
       <div class="flex gap-1 flex-wrap mb-3">
         ${[
           ['missions', '🎯 ごほうび'],
-          ['shop', '👒 きせかえ'],
-          ['dex', '📖 進化図鑑'],
+          ['shop', '👗 きせかえ'],
+          ['dex', '📖 衣装図鑑'],
           ['log', '📜 記録']
         ].map(([id, lbl]) => `
           <button type="button" class="sbtn sbtn-sm ${subTab === id ? 'sbtn-gold' : ''}" data-action="set-pet-subtab" data-sub="${id}">${lbl}</button>
@@ -1097,7 +1097,7 @@
             <div style="min-width:0;flex:1;">
               <div style="font-size:15.5px;font-weight:900;">👆 締切を期限前にスワイプ提出</div>
               <div style="font-size:13px;color:var(--ink-body);">${nextEv ? `次：${esc(nextEv.title)}` : 'すべて提出完了！'}</div>
-              <span class="mission-reward">+65 EXP / 🪙+20 / 締切ガードUP</span>
+              <span class="mission-reward">+65 EXP / 🪙+20 / 連続厳守UP</span>
             </div>
             <button type="button" class="sbtn sbtn-sm sbtn-red" data-action="goto-swipe-now">実行 →</button>
           </div>
@@ -1114,18 +1114,33 @@
           <div class="mission-item">
             <div style="min-width:0;flex:1;">
               <div style="font-size:15.5px;font-weight:900;">🎉 Web面談・インターン決定を登録</div>
-              <div style="font-size:13px;color:var(--ink-body);">カレンダー連携＆大成長ボーナス！</div>
-              <span class="mission-reward">+80 EXP / 🪙+50 / 大ジャンプ！</span>
+              <div style="font-size:13px;color:var(--ink-body);">カレンダー連携＆一気にランクアップ！</div>
+              <span class="mission-reward">+80 EXP / 🪙+50 / 大ボーナス！</span>
             </div>
             <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-confirm-decision">登録 →</button>
           </div>
         </div>
       `;
     } else if (subTab === 'shop') {
-      const owned = state.pet.ownedAccessories || ['none'];
+      const owned = state.pet.ownedAccessories || ['none', 'sparkle'];
+      const unlocked = state.pet.unlockedStages || ['lv1'];
       subBodyHtml = `
-        <div style="font-size:13.5px;font-weight:800;color:var(--ink-body);margin-bottom:10px;">
-          所持コイン：<strong style="color:var(--gold-dark);font-size:16px;">🪙 ${state.pet.coins}</strong>（提出やES作成で増えます）
+        <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin-bottom:8px;">👗 解放済みの衣装に着替える</div>
+        <div class="flex gap-1 flex-wrap mb-3">
+          ${window.CareerPet.STAGES.map((st) => {
+            const isOpen = unlocked.includes(st.id);
+            const isCur = petInfo.displayStage.id === st.id;
+            return `
+              <button type="button" class="sbtn sbtn-sm ${isCur ? 'sbtn-gold' : ''}"
+                data-action="select-outfit" data-outfit="${st.id}" ${isOpen ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'}>
+                ${isOpen ? `Lv.${st.level} ${esc(st.outfitName)}` : `🔒 Lv.${st.level}`}
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin:10px 0 8px;">
+          ✨ ステージ演出エフェクト（所持：<strong style="color:var(--gold-dark);">🪙 ${state.pet.coins}</strong>）
         </div>
         <div class="shop-grid">
           ${window.CareerPet.ACCESSORIES.map((acc) => {
@@ -1137,7 +1152,7 @@
                 <div style="font-size:13.5px;font-weight:900;">${esc(acc.name)}</div>
                 <div style="font-size:11.5px;color:var(--ink-muted);">${esc(acc.desc)}</div>
                 <span class="tag ${eq ? 'tag-black' : has ? 'tag-green' : 'tag-mode'}" style="margin-top:4px;">
-                  ${eq ? 'そうび中' : has ? 'きがえる' : `🪙 ${acc.price}`}
+                  ${eq ? '演出中' : has ? '使う' : `🪙 ${acc.price}`}
                 </span>
               </button>
             `;
@@ -1145,19 +1160,19 @@
         </div>
       `;
     } else if (subTab === 'dex') {
-      const unlocked = state.pet.unlockedStages || ['egg'];
+      const unlocked = state.pet.unlockedStages || ['lv1'];
       subBodyHtml = `
         <p style="margin:0 0 10px;font-size:13.5px;font-weight:700;color:var(--ink-body);">
-          Lv.3では<strong>ESを頑張ると「ふくろう」</strong>、<strong>締切厳守が多いと「しば犬」</strong>へ分岐進化します！
+          ES提出や締切厳守でEXPが貯まると、全5段階の<strong>2Dぷにキャラ衣装</strong>が順番に解放されます！
         </p>
         <div class="dex-grid">
           ${window.CareerPet.STAGES.map((st) => {
             const isOpen = unlocked.includes(st.id) || st.id === petInfo.stage.id;
-            const isCur = st.id === petInfo.stage.id;
+            const isCur = st.id === petInfo.displayStage.id;
             return `
               <div class="dex-card ${isCur ? 'is-current' : ''} ${isOpen ? '' : 'is-locked'}">
                 <div style="display:grid;place-items:center;">
-                  ${window.CareerPet.renderCreatureSvg(st.id, { size: 64 })}
+                  ${window.CareerPet.renderCreatureSvg(st.id, { mode: 'dex' })}
                 </div>
                 <div style="font-size:13px;font-weight:900;margin-top:4px;">${isOpen ? esc(st.name) : '？？？'}</div>
                 <div style="font-size:11px;color:var(--ink-muted);font-weight:700;">Lv.${st.level} ${esc(st.hint)}</div>
@@ -1200,8 +1215,8 @@
     return `
       <div class="sakurai-mode-banner">
         <div class="banner-title-wrap">
-          <h1 class="display-h1">🥚 キャリっち育成ルーム</h1>
-          <p class="banner-sub">ES提出や締切を守るたびにEXPとコインが貯まり、姿がどんどん進化します。</p>
+          <h1 class="display-h1">✨ ${esc(state.pet.name)} 育成ルーム</h1>
+          <p class="banner-sub">ES提出や締切を守るたびにEXPとコインが貯まり、練習着 → ブレザー → アイドル衣装へとランクアップします。</p>
         </div>
         <div class="flex gap-2">
           <button type="button" class="sbtn sbtn-red" data-action="goto-swipe-now">👆 スワイプで育てる</button>
@@ -1422,7 +1437,7 @@
         <div class="sakurai-mode-banner">
           <div class="banner-title-wrap">
             <h1 class="display-h1">🔥 直近締切 ＆ スワイプ提出</h1>
-            <p class="banner-sub">企業関係なく一番近い締切から表示。右スワイプで提出済にするとフォルダへ反映し、キャリっちも成長します。</p>
+            <p class="banner-sub">企業関係なく一番近い締切から表示。右スワイプで提出済にするとフォルダへ反映し、ななちゃんも成長します。</p>
           </div>
           <button type="button" class="sbtn sbtn-red" data-action="open-add-event">＋ 締切を追加</button>
         </div>
@@ -1484,7 +1499,7 @@
           <button type="button" class="swipe-round-btn swipe-btn-undo" data-action="swipe-undo" data-help="直前のスワイプを1つ元に戻します">
             <span style="font-size:20px;line-height:1;">↩</span>
           </button>
-          <button type="button" class="swipe-round-btn swipe-btn-yes" data-action="swipe-btn-yes" data-help="提出済にしてフォルダに反映し、キャリっちにEXPをあげます">
+          <button type="button" class="swipe-round-btn swipe-btn-yes" data-action="swipe-btn-yes" data-help="提出済にしてフォルダに反映し、ななちゃんにEXPをあげます">
             <span style="font-size:22px;line-height:1;">✓</span>
             <span style="font-size:11.5px;font-weight:900;">提出済</span>
           </button>
@@ -1497,7 +1512,7 @@
           <p style="color:var(--ink-body);font-weight:700;margin:8px 0 16px;">保留にした未提出カードがある場合はもう一度チェックできます。</p>
           <div class="flex gap-2 justify-center flex-wrap">
             ${(state.swipeSession.skippedIds || []).length ? '<button type="button" class="sbtn sbtn-red" data-action="reset-skipped">🔄 保留カードをもう一度見る</button>' : ''}
-            <button type="button" class="sbtn sbtn-gold" data-tab="pet">🥚 キャリっちを見る</button>
+            <button type="button" class="sbtn sbtn-gold" data-tab="pet">✨ ななちゃんを見る</button>
           </div>
         </div>
       `;
@@ -1520,7 +1535,7 @@
               </div>
             `).join('')}
           </div>
-        ` : '<div style="font-size:13.5px;color:var(--ink-muted);font-weight:700;">右スワイプで提出済にすると、該当の企業フォルダへ即反映され、キャリっちにEXPが入ります！</div>'}
+        ` : '<div style="font-size:13.5px;color:var(--ink-muted);font-weight:700;">右スワイプで提出済にすると、該当の企業フォルダへ即反映され、ななちゃんにEXPが入ります！</div>'}
       </div>
     `;
 
@@ -1649,7 +1664,7 @@
         <div class="sakurai-mode-banner">
           <div class="banner-title-wrap">
             <h1 class="display-h1">✍️ ES・メモ管理</h1>
-            <p class="banner-sub">文字数を数えながら下書きし、「提出済にする」を押すとキャリっちのESちせい＆EXPが上がります。</p>
+            <p class="banner-sub">文字数を数えながら下書きし、「提出済にする」を押すとななちゃんのESちせい＆EXPが上がります。</p>
           </div>
           <button type="button" class="sbtn sbtn-green" data-action="open-add-es">＋ 新しいESを追加</button>
         </div>
@@ -1686,7 +1701,7 @@
             </div>
             <div class="flex gap-2 flex-wrap">
               ${selected.status !== '提出済'
-                ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="submit-es-reward" data-es-id="${selected.id}">✅ 提出済にする（キャリっち+50EXP）</button>`
+                ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="submit-es-reward" data-es-id="${selected.id}">✅ 提出済にする（ななちゃん+50EXP）</button>`
                 : `<span class="tag tag-green">🎉 提出済＆ごほうび獲得済</span>`}
               <button type="button" class="sbtn sbtn-sm" data-action="add-es-question" data-es-id="${selected.id}">＋設問</button>
             </div>
@@ -1775,7 +1790,7 @@
         </div>
         <h2 class="display-h2 mb-2">Gmailログイン ＆ PC⇔iPhone同期</h2>
         <p style="margin:0 0 14px;font-size:14px;font-weight:700;color:var(--ink-body);">
-          同じGmailアカウントでログインすると、自分のGoogleドライブ専用領域に保存され、<strong>PCで書いたESもiPhoneで育てたキャリっちも自動でそろいます</strong>。
+          同じGmailアカウントでログインすると、自分のGoogleドライブ専用領域に保存され、<strong>PCで書いたESもiPhoneで育てたななちゃんも自動でそろいます</strong>。
         </p>
 
         ${syncInfo.connected ? `
@@ -1867,8 +1882,8 @@
     const titles = {
       folders: ['企業フォルダ', '夏インターン・説明会の締切を網羅'],
       swipe: ['締切＆スワイプ', '右スワイプで提出済 → フォルダ＆育成UP'],
-      pet: [`${state.pet.name}（Lv.${petInfo.stage.level}）`, petInfo.isMax ? '最終進化に到達！' : `次の進化まであと ${petInfo.remain} EXP`],
-      es: ['ES・メモ', '提出済にするとキャリっち +50 EXP'],
+      pet: [`${state.pet.name}（Lv.${petInfo.stage.level}）`, petInfo.isMax ? '👑 最高ランク・内定クイーン！' : `次の新衣装まであと ${petInfo.remain} EXP`],
+      es: ['ES・メモ', `提出済にすると${state.pet.name} +50 EXP`],
       sync: ['Gmail同期・予定', 'PC⇔iPhoneデータ同期＆カレンダー']
     };
     const [mt, ms] = titles[tab] || titles.pet;
@@ -1896,9 +1911,9 @@
           <button type="button" class="mobile-tab mobile-tab-center ${act ? 'active' : ''}" data-tab="pet" style="--tab-color:${t.color};">
             <span class="mobile-pet-lvl-pill">Lv.${petInfo.stage.level}</span>
             <span class="mobile-pet-orb">
-              ${window.CareerPet.renderCreatureSvg(petInfo.stage.id, { size: 46, accessory: state.pet.equippedAccessory, isPinch })}
+              ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
             </span>
-            <span style="margin-top:2px;color:${act ? t.color : 'var(--ink-black)'};">${esc(t.label)}</span>
+            <span style="margin-top:2px;color:${act ? t.color : 'var(--ink-black)'};">${esc(state.pet.name || t.label)}</span>
           </button>
         `;
       }
@@ -1931,18 +1946,17 @@
   function openGmailLoginModal() {
     const cid = window.CareerSync.getClientId();
     const origin = window.location.origin;
-    const shareUrl = window.CareerSync.buildIphoneConfigLink();
     openModal(`
       <div class="flex justify-between items-center mb-3">
-        <h2 class="display-h2">☁️ Gmailログイン ＆ PC⇔iPhone同期</h2>
+        <h2 class="display-h2">☁️ PC⇔iPhone データ同期</h2>
         <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
 
       ${cid ? `
         <div class="sakurai-card card-pad-sm mb-3" style="background:var(--green-soft);border-color:var(--green);">
-          <div style="font-size:14px;font-weight:900;color:var(--green-dark);margin-bottom:8px;">✅ Googleログイン準備OK！</div>
+          <div style="font-size:14.5px;font-weight:900;color:var(--green-dark);margin-bottom:8px;">✅ Gmailログイン自動同期の準備OK！</div>
           <button type="button" class="google-login-btn" data-action="run-google-login">
-            <span>G</span><span>Google（Gmail）アカウントを選択してログイン</span>
+            <span>G</span><span>Google（Gmail）を選んでログイン</span>
           </button>
           <button type="button" class="sbtn sbtn-sm w-full mt-2" data-action="copy-iphone-gclient-link">
             📱 iPhone用ワンタップ設定リンクをコピー
@@ -1950,37 +1964,46 @@
         </div>
       ` : ''}
 
-      <div class="sakurai-card card-pad-sm mb-3" style="background:var(--indigo-soft);border-color:var(--indigo-border);">
-        <div style="font-size:14px;font-weight:900;color:var(--indigo-dark);margin-bottom:6px;">
-          初回のみ：無料Google OAuth クライアントIDを設定（約2分）
-        </div>
-        <ol style="margin:0 0 10px 18px;padding:0;font-size:13px;font-weight:700;color:var(--ink-body);line-height:1.7;">
-          <li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Cloud</a> で <strong>Google Drive API</strong>（必要なら Calendar API）を有効化</li>
-          <li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">認証情報</a> →「OAuth クライアント ID（ウェブアプリ）」を作成し、承認済みJS生成元に下記を登録：
-            <div class="flex gap-1 items-center mt-1">
-              <code style="background:#fff;padding:3px 8px;border-radius:6px;border:1px solid var(--border);font-size:12px;">${esc(origin)}</code>
-              <button type="button" class="sbtn sbtn-sm" data-action="copy-origin">コピー</button>
-            </div>
-          </li>
-          <li>発行された <code>xxxx.apps.googleusercontent.com</code> を下に貼って保存！</li>
-        </ol>
-        <div class="field">
-          <label>Google OAuth クライアントID</label>
-          <input class="input mono" id="inputGoogleClientId" value="${esc(cid)}" placeholder="123456789-xxxx.apps.googleusercontent.com" />
-        </div>
-        <button type="button" class="sbtn sbtn-indigo w-full mt-2" data-action="save-and-google-login">
-          保存してGoogleでログイン
-        </button>
-      </div>
-
-      <div class="sakurai-card card-pad-sm">
-        <div style="font-size:13.5px;font-weight:900;margin-bottom:6px;">⚡ 設定なしで今すぐPC⇔iPhoneへデータを移す</div>
-        <p style="margin:0 0 8px;font-size:12.5px;color:var(--ink-body);">同期コードをコピーしてLINEやメモ経由でもう1台の端末に貼るだけで、企業・ES・キャリっちを即同期できます。</p>
+      <div class="sakurai-card card-pad-sm mb-3" style="background:var(--gold-soft);border-color:var(--gold-border);">
+        <div style="font-size:14.5px;font-weight:900;color:var(--gold-dark);margin-bottom:4px;">⚡ ① いちばん簡単（設定ゼロで今すぐ移す）</div>
+        <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:var(--ink-body);">
+          難しい設定なしでOK！下の「コードをコピー」→ LINEのKeepメモ等でもう1台の端末（PC/iPhone）へ送って「コードを貼る」だけで、企業・ES・${esc(state.pet.name)}がそのまま同期されます。
+        </p>
         <div class="flex gap-2">
           <button type="button" class="sbtn sbtn-sm" style="flex:1;" data-action="copy-sync-code">📤 コードをコピー</button>
           <button type="button" class="sbtn sbtn-sm sbtn-indigo" style="flex:1;" data-action="open-paste-sync-code">📥 コードを貼る</button>
         </div>
       </div>
+
+      <details class="sync-details" ${cid ? '' : ''}>
+        <summary>
+          <span>☁️ ② 毎回自動でGmail同期する設定（初回のみ・PC推奨）</span>
+          <span>▼</span>
+        </summary>
+        <div style="margin-top:10px;">
+          <p style="margin:0 0 8px;font-size:12.5px;font-weight:700;color:var(--ink-body);">
+            GitHub Pagesの無料アプリからGoogleドライブへ安全に自動保存するため、初回だけ自分のGoogleキー（無料）を発行して貼ります。
+          </p>
+          <ol style="margin:0 0 10px 18px;padding:0;font-size:12.5px;font-weight:700;color:var(--ink-body);line-height:1.7;">
+            <li>PCで <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Cloud</a> を開き、<strong>Google Drive API</strong> を有効化</li>
+            <li>「OAuth 同意画面」でテストユーザーに自分のGmailを追加</li>
+            <li><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">認証情報</a> →「OAuth クライアント ID（ウェブアプリ）」を作成し、承認済みJS生成元に下記を登録：
+              <div class="flex gap-1 items-center mt-1">
+                <code style="background:#fff;padding:3px 8px;border-radius:6px;border:1px solid var(--border);font-size:11.5px;">${esc(origin)}</code>
+                <button type="button" class="sbtn sbtn-sm" data-action="copy-origin">コピー</button>
+              </div>
+            </li>
+            <li>発行された <code>xxxx.apps.googleusercontent.com</code> を下に貼って保存！</li>
+          </ol>
+          <div class="field">
+            <label>Google OAuth クライアントID</label>
+            <input class="input mono" id="inputGoogleClientId" value="${esc(cid)}" placeholder="123456789-xxxx.apps.googleusercontent.com" />
+          </div>
+          <button type="button" class="sbtn sbtn-indigo w-full mt-2" data-action="save-and-google-login">
+            保存してGoogleでログイン
+          </button>
+        </div>
+      </details>
     `);
   }
 
@@ -2023,7 +2046,7 @@
 
         <div class="sakurai-card card-pad-sm flex justify-between items-center gap-2">
           <div>
-            <div style="font-size:15px;font-weight:900;">🔊 操作サウンド（スワイプ・進化ファンファーレ）</div>
+            <div style="font-size:15px;font-weight:900;">🔊 操作サウンド（スワイプ・ランクアップ音）</div>
             <div style="font-size:12.5px;color:var(--ink-muted);">ボタンやスワイプ時の気持ちいい効果音</div>
           </div>
           <label class="switch">
@@ -2033,7 +2056,7 @@
         </div>
 
         <div class="sakurai-card card-pad-sm">
-          <div style="font-size:15px;font-weight:900;margin-bottom:6px;">🥚 キャリっちの名前を変える</div>
+          <div style="font-size:15px;font-weight:900;margin-bottom:6px;">✨ 育成キャラの名前を変える</div>
           <div class="flex gap-2">
             <input class="input" id="inputPetName" value="${esc(state.pet.name)}" maxlength="12" />
             <button type="button" class="sbtn sbtn-sm sbtn-gold" data-action="save-pet-name">変更</button>
@@ -2045,7 +2068,7 @@
           <div style="font-size:13px;color:var(--ink-body);margin-bottom:10px;">現在バージョン：<span class="mono">${esc(ver)}</span></div>
           <div class="flex gap-2 flex-wrap">
             <button type="button" class="sbtn sbtn-sm sbtn-green" data-action="check-github-update">🔄 今すぐ最新版を確認</button>
-            <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-gmail-login">☁️ Gmail同期設定</button>
+            <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-gmail-login">☁️ PC⇔iPhone同期</button>
             <button type="button" class="sbtn sbtn-sm" data-action="export-json">💾 JSONバックアップ</button>
             <label class="sbtn sbtn-sm" style="cursor:pointer;">
               📂 JSON復元
@@ -2075,7 +2098,7 @@
         <div class="field"><label>採用ページURL（任意）</label><input class="input" name="url" placeholder="https://..." /></div>
         <div class="flex justify-end gap-2">
           <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
-          <button type="submit" class="sbtn sbtn-blue">作成（キャリっち +20 EXP）</button>
+          <button type="submit" class="sbtn sbtn-blue">作成（ななちゃん +20 EXP）</button>
         </div>
       </form>
     `);
@@ -2298,19 +2321,17 @@
 
     if (action === 'pet-tap') {
       playUiSound('pet');
-      state.pet.mood = Math.min(100, Number(state.pet.mood || 80) + 5);
-      const msgs = [
-        'えへへ！なでてくれてありがとう！今日もがんばろう！',
-        '締切を1つクリアすると、ぼくすごく強くなるよ！',
-        'いっしょに29卒の夏インターン突破しようね！',
-        'わーい！ごきげんアップしたよ！'
-      ];
+      state.pet.mood = Math.min(100, Number(state.pet.mood || 85) + 5);
+      const curStage = window.CareerPet.getDisplayedStage(state.pet);
+      const msgs = (curStage && curStage.lines && curStage.lines.length)
+        ? curStage.lines
+        : ['えへへ！ほっぺぷにっとありがとうっ！今日もいっしょに頑張ろうね✨'];
       state.pet.lastActionText = msgs[Math.floor(Math.random() * msgs.length)];
       petJustHappy = true;
-      petPopText = '❤️ ごきげんUP!';
+      petPopText = '💖 ぷにっ♪';
       saveState();
       render();
-      setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1000);
+      setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1050);
       return;
     }
 
@@ -2324,14 +2345,32 @@
         exp: 15,
         coins: 0,
         mood: 15,
-        icon: '🍙',
-        label: 'ごほうびおやつをあげた！',
-        speech: 'もぐもぐ…おいしい！+15 EXP うれしいな！'
+        icon: '🍰',
+        label: 'ごほうびスイーツを差し入れた！',
+        speech: 'わぁっマカロン＆ケーキ！？おいし〜い！！+15 EXP うれしいっ♪'
       });
       playUiSound('yes');
       saveState();
       render();
-      showToast('🍙 おやつをあげました！', `キャリっち +${reward.expGain} EXP（残りコイン 🪙${state.pet.coins}）`, 'gold');
+      showToast('🍰 スイーツを差し入れました！', `${state.pet.name} +${reward.expGain} EXP（残りコイン 🪙${state.pet.coins}）`, 'gold');
+      return;
+    }
+
+    if (action === 'select-outfit') {
+      const outfitId = actEl.getAttribute('data-outfit');
+      const unlocked = state.pet.unlockedStages || ['lv1'];
+      if (!unlocked.includes(outfitId)) return;
+      const st = window.CareerPet.STAGES.find((s) => s.id === outfitId);
+      if (!st) return;
+      state.pet.preferredOutfitId = outfitId;
+      state.pet.lastActionText = `「${st.outfitName}」に着替えたよっ！どうどう、似合ってる？✨`;
+      petJustHappy = true;
+      petPopText = '👗 おきがえ♪';
+      playUiSound('pet');
+      saveState();
+      render();
+      setTimeout(() => { petJustHappy = false; petPopText = ''; }, 1050);
+      showToast('衣装チェンジ完了！', `${st.outfitName} に着替えました`, 'gold');
       return;
     }
 
@@ -2339,13 +2378,13 @@
       const accId = actEl.getAttribute('data-acc');
       const item = window.CareerPet.ACCESSORIES.find((a) => a.id === accId);
       if (!item) return;
-      if (!Array.isArray(state.pet.ownedAccessories)) state.pet.ownedAccessories = ['none'];
+      if (!Array.isArray(state.pet.ownedAccessories)) state.pet.ownedAccessories = ['none', 'sparkle'];
       if (state.pet.ownedAccessories.includes(accId)) {
         state.pet.equippedAccessory = accId;
         playUiSound('pet');
         saveState();
         render();
-        showToast('きせかえ完了！', `${item.emoji} ${item.name} をそうびしました`, 'gold');
+        showToast('ステージ演出を切替！', `${item.emoji} ${item.name} に変更しました`, 'gold');
       } else {
         if (state.pet.coins < item.price) {
           showToast('コインが足りません', `あと 🪙${item.price - state.pet.coins} 必要です（提出で獲得できます）`, 'info');
@@ -2357,7 +2396,7 @@
         playUiSound('yes');
         saveState();
         render();
-        showToast('アイテム購入＆そうび！', `${item.emoji} ${item.name} をゲットしました！`, 'gold');
+        showToast('ステージ演出ゲット！', `${item.emoji} ${item.name} を解放しました！`, 'gold');
       }
       return;
     }
@@ -2442,7 +2481,7 @@
           speech: 'ESを仕上げて提出できたね！ちせいがグンと伸びたよ！+50 EXP！'
         });
         playUiSound('yes');
-        showToast(`✍️ ES提出完了！キャリっち +${reward.expGain} EXP！`, 'ESちせい＋25 ＆ コイン+30 を獲得しました！', 'gold');
+        showToast(`✍️ ES提出完了！ななちゃん +${reward.expGain} EXP！`, 'ESちせい＋25 ＆ コイン+30 を獲得しました！', 'gold');
       }
       saveState();
       render();
@@ -2541,7 +2580,7 @@
         applyRemotePayload(decoded);
         closeModal();
         playUiSound('yes');
-        showToast('✅ 同期コードからデータを反映しました！', '企業フォルダ・ES・キャリっちを丸ごと同期しました', 'ok');
+        showToast('✅ 同期コードからデータを反映しました！', '企業フォルダ・ES・ななちゃんを丸ごと同期しました', 'ok');
       } catch (err) {
         showToast('同期コードを読み込めませんでした', err.message || 'コードを確認してください', 'urgent');
       }
@@ -2679,7 +2718,7 @@
       saveState();
       closeModal();
       render();
-      showToast('企業フォルダを作成しました！', `${cmp.name}（キャリっち +20 EXP）`, 'gold');
+      showToast('企業フォルダを作成しました！', `${cmp.name}（ななちゃん +20 EXP）`, 'gold');
       return;
     }
 
@@ -2749,7 +2788,7 @@
       saveState();
       closeModal();
       render();
-      showToast(`🎉 決定を登録！キャリっち +${reward.expGain} EXP！`, `${ev.title} をカレンダーと連携しました`, 'gold');
+      showToast(`🎉 決定を登録！ななちゃん +${reward.expGain} EXP！`, `${ev.title} をカレンダーと連携しました`, 'gold');
       return;
     }
 

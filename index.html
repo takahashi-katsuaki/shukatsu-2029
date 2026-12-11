@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>キャリパス29｜企業フォルダ・締切スワイプ・キャリっち育成（29卒就活）</title>
-  <meta name="description" content="志望企業フォルダ、直近締切＆Tinder式スワイプ提出、中央タブの就活たまごっち育成、Gmailクラウド同期（PC⇔iPhone）を備えた2029年卒向けiPhoneアプリ。" />
+  <title>キャリパス29｜企業フォルダ・締切スワイプ・2Dぷにキャラ育成（29卒就活）</title>
+  <meta name="description" content="志望企業フォルダ、直近締切＆Tinder式スワイプ提出、中央タブの2Dぷにキャラ美少女アイドル育成、Gmailクラウド同期（PC⇔iPhone）を備えた2029年卒向けiPhoneアプリ。" />
   <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -27,20 +27,20 @@
   <!-- Urgent Deadline Strip (Desktop — only shows when an urgent deadline exists) -->
   <div id="urgentRibbon" class="urgent-ribbon hidden" role="alert" aria-live="polite"></div>
 
-  <!-- Clean Sakurai Desktop Header + 5-Panel Mode Bar (Center = Tamagotchi Pet) -->
+  <!-- Clean Sakurai Desktop Header + 5-Panel Mode Bar (Center = 2D Puni-Chara Idol) -->
   <header class="app-header">
     <div class="header-top-row">
-      <button id="btnLogoHome" class="brand-lockup" type="button" data-help="キャリっちの育成ホームに戻ります">
+      <button id="btnLogoHome" class="brand-lockup" type="button" data-help="ななちゃんの育成ルームに戻ります">
         <div class="brand-emblem" aria-hidden="true"><span>29</span></div>
         <div class="brand-text">
           <div class="brand-title">キャリパス29</div>
-          <div class="brand-sub">就活フォルダ × 締切スワイプ × 育成</div>
+          <div class="brand-sub">就活フォルダ × 締切スワイプ × 2D育成</div>
         </div>
       </button>
 
       <div class="header-right-group">
         <!-- Gmail Sync Status Pill (opens Google Login & PC⇔iPhone Cloud Sync) -->
-        <button id="btnSyncStatusHeader" class="sync-pill" type="button" data-help="GmailでログインしてPCとiPhoneのデータを自動でそろえます">
+        <button id="btnSyncStatusHeader" class="sync-pill" type="button" data-help="PCとiPhoneのデータを同期・Gmailログイン設定を開きます">
           <span class="sync-dot"></span>
           <span id="headerSyncLabel">Gmail同期</span>
         </button>
@@ -51,13 +51,13 @@
           <button id="btnModeMobile" class="mode-btn" type="button" data-mode="mobile" data-help="iPhoneと同じ縦画面にして操作感を確認します">📱 iPhone</button>
         </div>
 
-        <button id="btnProfileHeader" class="sakurai-icon-btn" type="button" aria-label="設定・アカウント" data-help="文字の大きさ・効果音・Gmail設定・データ保存を開きます">
+        <button id="btnProfileHeader" class="sakurai-icon-btn" type="button" aria-label="設定・アカウント" data-help="文字の大きさ・効果音・キャラ名・データ保存を開きます">
           ⚙️
         </button>
       </div>
     </div>
 
-    <!-- Sakurai 5-Tab Bar with Center Raised Tamagotchi Button -->
+    <!-- Sakurai 5-Tab Bar with Center Raised 2D Puni-Chara Button -->
     <nav id="mainTabBar" class="main-tab-bar" aria-label="メインメニュー"></nav>
   </header>
 
@@ -90,12 +90,12 @@
           <div class="mobile-top-left">
             <span id="mobileModeStripe" class="mobile-mode-stripe" aria-hidden="true"></span>
             <div style="min-width:0;flex:1;">
-              <div id="mobileTitle" class="mobile-title truncate">キャリっち育成</div>
-              <div id="mobileSub" class="mobile-sub truncate">提出や締切厳守で進化しよう</div>
+              <div id="mobileTitle" class="mobile-title truncate">ななちゃん（Lv.1）</div>
+              <div id="mobileSub" class="mobile-sub truncate">ES提出や締切厳守で新衣装にランクアップ</div>
             </div>
           </div>
           <div class="flex items-center gap-2" style="flex-shrink:0;">
-            <button id="btnMobileSync" class="mobile-sync-chip" type="button" aria-label="Gmail同期">
+            <button id="btnMobileSync" class="mobile-sync-chip" type="button" aria-label="PC⇔iPhone同期">
               <span class="sync-dot"></span>
               <span id="mobileSyncChipText">同期</span>
             </button>
@@ -109,7 +109,7 @@
         <!-- Main Scroll Body -->
         <div id="mobileBody" class="mobile-body"></div>
 
-        <!-- Native iPhone 5-Tab Bottom Dock with Elevated Center Tamagotchi -->
+        <!-- Native iPhone 5-Tab Bottom Dock with Elevated Center 2D Puni-Chara -->
         <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="iPhoneメインタブ"></nav>
       </div>
     </div>
@@ -120,7 +120,7 @@
         <div class="sakurai-kicker">IPHONE PREVIEW</div>
         <h2 class="display-h2" style="margin:6px 0 10px;">iPhone実機でそのまま動く</h2>
         <p style="margin:0 0 16px;font-size:14.5px;color:var(--ink-body);line-height:1.65;">
-          真ん中の丸いボタンに<strong>キャリっち</strong>が常駐します。ES提出や締切スワイプをするたびに進化し、GmailログインでPCとデータが自動同期されます。
+          真ん中の丸いボタンに<strong>2Dぷにキャラ「ななちゃん」</strong>が常駐します。ES提出や締切スワイプをするたびに新衣装へランクアップ！
         </p>
         <div class="flex-col gap-2">
           <button id="btnSimulateIosPush" class="sbtn sbtn-red w-full" type="button">🔔 iPhone通知をテストする</button>

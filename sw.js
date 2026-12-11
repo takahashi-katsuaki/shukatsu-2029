@@ -9,7 +9,17 @@ const CORE_ASSETS = [
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/chara/lv1.png',
+  './icons/chara/lv2.png',
+  './icons/chara/lv3.png',
+  './icons/chara/lv4.png',
+  './icons/chara/lv5.png',
+  './icons/chara/lv1_face.png',
+  './icons/chara/lv2_face.png',
+  './icons/chara/lv3_face.png',
+  './icons/chara/lv4_face.png',
+  './icons/chara/lv5_face.png'
 ];
 
 self.addEventListener('install', (event) => {
