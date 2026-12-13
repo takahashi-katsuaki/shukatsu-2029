@@ -344,6 +344,7 @@
         analysisCategory: 'pr', // 'pr' | 'axis' | 'strength' | 'gakuchika'
         openFolderId: null,
         folderSearch: '',
+        folderOnlySecret: false,
         deadlineFilter: 'ALL',
         selectedEsId: 'es_mercari_summer',
         calYear: new Date().getFullYear(),
@@ -503,12 +504,181 @@
   function getEventActionUrl(ev, cmp) {
     if (!ev) return null;
     const direct = normalizeExternalUrl(ev.url);
-    if (direct) return { url: direct, isDirect: true, label: '🔗 説明会・応募ページ ↗' };
+    if (direct) {
+      return {
+        url: direct,
+        isDirect: true,
+        isSecret: Boolean(ev.isSecretRoute),
+        label: ev.isSecretRoute ? '🕵️ 裏ルートURLを開く ↗' : '🔗 説明会・応募ページ ↗'
+      };
+    }
     if (cmp && normalizeExternalUrl(cmp.url)) {
-      return { url: normalizeExternalUrl(cmp.url), isDirect: true, label: '🔗 採用・応募ページ ↗' };
+      return { url: normalizeExternalUrl(cmp.url), isDirect: true, isSecret: false, label: '🔗 採用・応募ページ ↗' };
     }
     const q = encodeURIComponent(`${cmp ? cmp.name + ' ' : ''}${ev.title || ev.type} 29卒`);
-    return { url: `https://www.google.com/search?q=${q}`, isDirect: false, label: '🔍 イベントページ検索 ↗' };
+    return { url: `https://www.google.com/search?q=${q}`, isDirect: false, isSecret: false, label: '🔍 イベントページ検索 ↗' };
+  }
+
+  function detectPlatformFromUrl(urlStr) {
+    try {
+      const u = new URL(urlStr);
+      const h = u.hostname.toLowerCase();
+      if (h.includes('forms.gle') || (h.includes('docs.google.com') && u.pathname.includes('/forms'))) return { location: 'Googleフォーム', defaultTitle: 'Googleフォーム応募イベント' };
+      if (h.includes('zoom.us')) return { location: 'Zoomオンライン', defaultTitle: 'Zoom限定説明会・面談' };
+      if (h.includes('meet.google.com')) return { location: 'Google Meet', defaultTitle: 'Google Meet限定面談・イベント' };
+      if (h.includes('teams.microsoft.com')) return { location: 'Microsoft Teams', defaultTitle: 'Teams限定イベント' };
+      if (h.includes('connpass.com')) return { location: 'connpassイベント', defaultTitle: 'connpass限定イベント・勉強会' };
+      if (h.includes('peatix.com')) return { location: 'Peatixイベント', defaultTitle: 'Peatix限定イベント' };
+      if (h.includes('lu.ma') || h.includes('luma.com')) return { location: 'Luma限定イベント', defaultTitle: 'Luma招待制イベント' };
+      if (h.includes('wantedly.com')) return { location: 'Wantedly', defaultTitle: 'Wantedly限定インターン・面談' };
+      if (h.includes('supporterz.jp')) return { location: 'サポーターズ', defaultTitle: 'サポーターズ限定イベント' };
+      if (h.includes('axol.jp') || h.includes('i-webs.jp') || h.includes('snar.jp') || h.includes('mypage')) return { location: '専用マイページ', defaultTitle: 'マイページ限定インターン・選考' };
+      if (h.includes('notion.site') || h.includes('notion.so')) return { location: 'Notion特設ページ', defaultTitle: 'Notion非公開インターン募集' };
+      if (h.includes('youtube.com') || h.includes('youtu.be')) return { location: 'YouTube限定配信', defaultTitle: 'YouTube限定説明会' };
+      if (h.includes('line.me')) return { location: 'LINE限定案内', defaultTitle: 'LINE限定ルート・説明会' };
+      if (h.includes('x.com') || h.includes('twitter.com')) return { location: 'X（旧Twitter）限定募集', defaultTitle: 'X限定ルート・インターン募集' };
+      const cleanHost = h.replace(/^www\./, '');
+      return { location: cleanHost, defaultTitle: `${cleanHost} 限定イベント` };
+    } catch {
+      return { location: 'オンライン', defaultTitle: '' };
+    }
+  }
+
+  function parseEventPasteInput(rawText) {
+    const raw = String(rawText || '').trim();
+    if (!raw) return { found: [] };
+    // Normalize full-width digits/colons/slashes for easier Japanese date parsing
+    const norm = raw.replace(/[０-９：／－]/g, (ch) => {
+      if (ch === '：') return ':';
+      if (ch === '／') return '/';
+      if (ch === '－') return '-';
+      return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+    });
+
+    const res = {
+      url: '',
+      title: '',
+      dateTime: '',
+      location: '',
+      isSecretRoute: false,
+      routeSource: '',
+      type: '',
+      note: '',
+      matchedCompanyId: '',
+      found: []
+    };
+
+    // 1. Extract first URL
+    const urlMatch = norm.match(/https?:\/\/[^\s<>「」『』【】()（）"'、。]+/i);
+    if (urlMatch) {
+      res.url = urlMatch[0].replace(/[.,;:!?)\]】」』]+$/, '');
+      res.found.push('URL');
+      const plat = detectPlatformFromUrl(res.url);
+      if (plat.location) {
+        res.location = plat.location;
+        res.found.push(`場所(${plat.location})`);
+      }
+      if (plat.defaultTitle) res._fallbackTitle = plat.defaultTitle;
+    } else if (/^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(norm)) {
+      res.url = `https://${norm}`;
+      res.found.push('URL');
+      const plat = detectPlatformFromUrl(res.url);
+      if (plat.location) {
+        res.location = plat.location;
+        res.found.push(`場所(${plat.location})`);
+      }
+      if (plat.defaultTitle) res._fallbackTitle = plat.defaultTitle;
+    }
+
+    // 2. Extract Japanese date/time (e.g. 2026/6/20 23:59, 6月20日 18時30分, 6/20(土) 17:00)
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const dtMatch = norm.match(/(?:(\d{4})[\/\-年])?\s*(\d{1,2})\s*[\/月\-]\s*(\d{1,2})\s*日?(?:\s*[（(][月火水木金土日][）)])?(?:\s*(\d{1,2})\s*[:時]\s*(\d{1,2})?\s*分?)?/);
+    if (dtMatch) {
+      const m = Number(dtMatch[2]);
+      const d = Number(dtMatch[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        let y = dtMatch[1] ? Number(dtMatch[1]) : now.getFullYear();
+        const hh = dtMatch[4] != null ? Math.min(23, Number(dtMatch[4])) : 23;
+        const mm = dtMatch[5] != null ? Math.min(59, Number(dtMatch[5])) : (dtMatch[4] != null ? 0 : 59);
+        if (!dtMatch[1]) {
+          const cand = new Date(y, m - 1, d, hh, mm);
+          if (cand.getTime() < now.getTime() - 7 * 86400000) y += 1;
+        }
+        res.dateTime = `${y}-${pad(m)}-${pad(d)}T${pad(hh)}:${pad(mm)}`;
+        res.found.push('日時');
+      }
+    }
+
+    // 3. Detect secret route / hidden internship keywords & route source
+    if (/裏ルート|非公開|シークレット|招待|限定|リファラル|紹介|スカウト|早期|推薦|OB|OG|パスコード|合言葉|特別選考/i.test(norm)) {
+      res.isSecretRoute = true;
+      res.found.push('裏ルート判定');
+    }
+    if (/OB|OG|先輩|リファラル|紹介/i.test(norm)) {
+      res.routeSource = 'OB/OG・先輩紹介';
+      res.type = '🤝 紹介・リファラル選考';
+    } else if (/スカウト|オファー|DM|ダイレクトリクルート/i.test(norm)) {
+      res.routeSource = 'スカウト・DM';
+      res.type = '📩 スカウト・早期選考';
+    } else if (/研究室|大学|教授|推薦|学内/i.test(norm)) {
+      res.routeSource = '大学・研究室推薦';
+      res.type = '🕵️ 裏ルートインターン';
+    } else if (/X|Twitter|LINE|オプチャ|オープンチャット|SNS|Discord/i.test(norm)) {
+      res.routeSource = 'X・SNS・オプチャ';
+      res.type = '🕵️ 裏ルートインターン';
+    } else if (/招待|シークレット|非公開|限定|裏ルート/i.test(norm)) {
+      res.routeSource = 'イベント参加者限定';
+      res.type = /インターン/i.test(norm) ? '🕵️ 裏ルートインターン' : '🎟️ 招待制・非公開イベント';
+    }
+
+    // 4. Extract passcode / referral code / special perks lines into note
+    const noteHits = [];
+    norm.split(/\r?\n/).forEach((line) => {
+      const s = line.trim();
+      if (!s) return;
+      if (/パスコード|パスワード|合言葉|紹介コード|招待コード|紹介者|免除|優遇|特典|ID[:：]/i.test(s)) {
+        noteHits.push(s.replace(/https?:\/\/\S+/g, '').trim());
+      }
+    });
+    if (noteHits.length) {
+      res.note = noteHits.filter(Boolean).join(' / ').slice(0, 240);
+      res.found.push('合言葉・メモ');
+    }
+
+    // 5. Try to match an existing company folder
+    const lowerNorm = norm.toLowerCase();
+    for (const c of state.companies) {
+      const full = (c.name || '').toLowerCase();
+      const short = full.replace(/株式会社|（.*?）|\(.*?\)|グループ/g, '').trim();
+      let hostHint = '';
+      try {
+        if (c.url) hostHint = new URL(normalizeExternalUrl(c.url)).hostname.replace(/^www\./, '').split('.')[0];
+      } catch {}
+      if ((short && short.length >= 2 && lowerNorm.includes(short)) || (hostHint && hostHint.length >= 3 && lowerNorm.includes(hostHint))) {
+        res.matchedCompanyId = c.id;
+        res.found.push(`企業(${c.name})`);
+        break;
+      }
+    }
+
+    // 6. Extract clean title from text (removing URL and bare date prefixes)
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.replace(/https?:\/\/\S+/gi, '').trim())
+      .filter((l) => l && !/^(パスコード|パスワード|合言葉|紹介コード|招待コード|URL|リンク)[:：]/i.test(l));
+    if (lines.length) {
+      const first = lines[0].replace(/^(締切|日時|開催)[:：]?\s*/i, '').trim();
+      if (first.length >= 2) {
+        res.title = first.slice(0, 80);
+        res.found.push('タイトル');
+      }
+    }
+    if (!res.title && res._fallbackTitle) {
+      res.title = res._fallbackTitle;
+    }
+
+    return res;
   }
 
   function formatDateJP(iso) {
@@ -1383,32 +1553,60 @@
     }
 
     const q = (state.ui.folderSearch || '').trim().toLowerCase();
-    const list = state.companies.filter((c) => !q || c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q));
+    const onlySecret = Boolean(state.ui.folderOnlySecret);
+    const totalSecretEvents = state.events.filter((e) => e.isSecretRoute).length;
+    const secretFolderIds = new Set(state.events.filter((e) => e.isSecretRoute).map((e) => e.companyId));
+    const list = state.companies.filter((c) => {
+      if (onlySecret && !secretFolderIds.has(c.id)) return false;
+      return !q || c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q);
+    });
+
+    const filterRowHtml = `
+      <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <div class="flex items-center gap-1 flex-wrap">
+          <button type="button" class="sbtn sbtn-sm ${!onlySecret ? 'sbtn-blue' : ''}" data-action="toggle-folder-secret" data-only="0">
+            📂 すべて (${state.companies.length})
+          </button>
+          <button type="button" class="sbtn sbtn-sm ${onlySecret ? 'sbtn-indigo' : ''}" data-action="toggle-folder-secret" data-only="1">
+            🕵️ 裏ルートあり (${secretFolderIds.size}社 / ${totalSecretEvents}件)
+          </button>
+        </div>
+        ${isMobile ? `
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-add-event" data-secret-mode="1">
+            🕵️ 裏ルート・URL登録
+          </button>
+        ` : ''}
+      </div>
+    `;
 
     const headerHtml = isMobile
       ? `
-        <div class="flex gap-2 mb-3">
+        <div class="flex gap-2 mb-2">
           <input class="input" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名をさがす" />
-          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-company">＋追加</button>
+          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-company">＋企業</button>
         </div>
+        ${filterRowHtml}
       `
       : `
         <div class="sakurai-mode-banner">
           <div class="banner-title-wrap">
             <h1 class="display-h1">📂 志望企業のフォルダ</h1>
-            <p class="banner-sub">採用ページへ1クリックで飛べます。PC版では企業ごとにExcel（.xlsx）を作成してESを一覧管理できます。</p>
+            <p class="banner-sub">採用ページへ1クリックで移動。検索に出ない裏ルートインターンもURL貼り付け・手入力でそのまま登録できます。</p>
           </div>
           <div class="flex gap-2 flex-wrap">
-            <input class="input" style="width:210px;" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名でしぼり込み" />
-            <button type="button" class="sbtn sbtn-green" data-action="export-all-excel" data-help="全志望企業のES・締切をまとめたExcelファイル（.xlsx）を作成します">📊 全企業Excel作成</button>
-            <button type="button" class="sbtn sbtn-blue" data-action="open-add-company">＋ 企業フォルダ作成</button>
+            <input class="input" style="width:195px;" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名でしぼり込み" />
+            <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1" data-help="検索に出てこない非公開・招待制インターンをURL貼り付けや手入力で登録します">🕵️ 裏ルート・URL登録</button>
+            <button type="button" class="sbtn sbtn-green" data-action="export-all-excel" data-help="全志望企業のES・締切をまとめたExcelファイル（.xlsx）を作成します">📊 全企業Excel</button>
+            <button type="button" class="sbtn sbtn-blue" data-action="open-add-company">＋ 企業フォルダ</button>
           </div>
         </div>
+        ${filterRowHtml}
       `;
 
     const cardsHtml = list.map((c) => {
       const evs = state.events.filter((e) => e.companyId === c.id).sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime));
       const doneCnt = evs.filter((e) => e.done).length;
+      const secretCnt = evs.filter((e) => e.isSecretRoute).length;
       const pct = evs.length ? Math.round((doneCnt / evs.length) * 100) : 0;
       const nextEv = evs.find((e) => !e.done);
       const nextInfo = nextEv ? getTimeDiffInfo(nextEv.dateTime) : null;
@@ -1424,6 +1622,7 @@
               <div class="flex items-center gap-1 flex-wrap mb-1">
                 <span class="tag ${c.priority === 'S' ? 'tag-red' : 'tag-mode'}">志望度 ${esc(c.priority)}</span>
                 <span class="tag tag-soft">${esc(c.industry)}</span>
+                ${secretCnt > 0 ? `<span class="tag tag-secret">🕵️ 裏ルート ${secretCnt}件</span>` : ''}
               </div>
               <h3 class="card-title-lg">${esc(c.name)}</h3>
             </div>
@@ -1443,7 +1642,7 @@
           </div>
 
           <div style="font-size:13.5px;font-weight:700;color:var(--ink-body);" class="truncate">
-            ${nextEv ? `次：${esc(nextEv.title)}（${formatDateJP(nextEv.dateTime)}）` : '未提出の締切はありません'}
+            ${nextEv ? `次：${nextEv.isSecretRoute ? '🕵️ ' : ''}${esc(nextEv.title)}（${formatDateJP(nextEv.dateTime)}）` : '未提出の締切はありません'}
           </div>
 
           <div class="flex items-center justify-between gap-2 flex-wrap" style="padding-top:6px;border-top:1.5px solid var(--border);">
@@ -1458,7 +1657,15 @@
       `;
     }).join('');
 
-    return `${headerHtml}<div class="folder-grid">${cardsHtml || '<div class="sakurai-card card-pad">該当する企業フォルダがありません。</div>'}</div>`;
+    const emptyMsg = onlySecret
+      ? `<div class="sakurai-card card-pad">
+          <div style="font-weight:900;margin-bottom:8px;">🕵️ まだ裏ルートイベントが登録されていません</div>
+          <p style="font-size:13.5px;color:var(--ink-muted);margin-bottom:12px;">検索に出てこない招待制インターン・紹介選考・スカウトのURLを貼り付けて登録できます。</p>
+          <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URLを登録する</button>
+        </div>`
+      : '<div class="sakurai-card card-pad">該当する企業フォルダがありません。</div>';
+
+    return `${headerHtml}<div class="folder-grid">${cardsHtml || emptyMsg}</div>`;
   }
 
   function renderCompanyExcelSectionPC(cmp) {
@@ -1558,7 +1765,8 @@
         <button type="button" class="sbtn sbtn-sm" data-action="close-folder">← フォルダ一覧へ戻る</button>
         <div class="flex gap-2 flex-wrap">
           ${!isMobile ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="export-company-excel" data-company-id="${cmp.id}">📊 Excel (.xlsx) 作成</button>` : ''}
-          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-event" data-company-id="${cmp.id}">＋ 説明会・締切を追加</button>
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-add-event" data-company-id="${cmp.id}" data-secret-mode="1">🕵️ 裏ルート・URL追加</button>
+          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-event" data-company-id="${cmp.id}">＋ 説明会・締切</button>
           <button type="button" class="sbtn sbtn-sm sbtn-ghost" data-action="delete-company" data-company-id="${cmp.id}">削除</button>
         </div>
       </div>
@@ -1621,19 +1829,22 @@
     const info = getTimeDiffInfo(ev.dateTime, ev.done);
     const evLink = getEventActionUrl(ev, cmp);
     return `
-      <div class="deadline-row ${ev.done ? 'is-done' : `level-${info.level}`}">
+      <div class="deadline-row ${ev.done ? 'is-done' : `level-${info.level}`} ${ev.isSecretRoute ? 'is-secret-route' : ''}">
         <div style="flex:1;min-width:200px;">
           <div class="flex items-center gap-2 flex-wrap mb-1">
             <span class="big-countdown ${info.level}" style="font-size:15px;">${esc(info.label)}</span>
+            ${ev.isSecretRoute ? '<span class="tag tag-secret">🕵️ 裏ルート</span>' : ''}
             <span class="tag tag-soft">${esc(ev.type)}</span>
+            ${ev.routeSource ? `<span class="tag tag-soft">📍 ${esc(ev.routeSource)}</span>` : ''}
             ${ev.submittedVia === 'swipe' ? '<span class="tag tag-green">👆 スワイプ反映</span>' : ''}
           </div>
           ${!hideCompany && cmp ? `<div style="font-size:13px;font-weight:900;color:var(--blue);">${esc(cmp.name)}</div>` : ''}
           <div style="font-size:16.5px;font-weight:900;color:var(--ink-black);">${esc(ev.title)}</div>
           <div style="font-size:13px;font-weight:700;color:var(--ink-muted);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)} ・ 📍 ${esc(ev.location || 'オンライン')}</div>
+          ${ev.note ? `<div class="event-note-box">📝 ${esc(ev.note)}</div>` : ''}
           ${evLink ? `
             <div class="mt-2">
-              <a class="url-chip" href="${esc(evLink.url)}" target="_blank" rel="noopener noreferrer">${esc(evLink.label)}</a>
+              <a class="url-chip ${evLink.isSecret ? 'url-chip-secret' : ''}" href="${esc(evLink.url)}" target="_blank" rel="noopener noreferrer">${esc(evLink.label)}</a>
             </div>
           ` : ''}
         </div>
@@ -1641,6 +1852,7 @@
           <button type="button" class="sbtn sbtn-sm ${ev.done ? '' : 'sbtn-green'}" data-action="toggle-done" data-event-id="${ev.id}">
             ${ev.done ? '未提出に戻す' : '✅ 提出済にする'}
           </button>
+          <button type="button" class="sbtn sbtn-sm" data-action="edit-event" data-event-id="${ev.id}" title="URL・日時・裏ルート情報を編集">✏️ 編集</button>
           <a class="sbtn sbtn-sm sbtn-ghost" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener noreferrer" title="Googleカレンダーへ追加">📅</a>
         </div>
       </div>
@@ -1656,15 +1868,19 @@
     const evLink = getEventActionUrl(ev, cmp);
     return `
       <div>
-        <div class="flex justify-between items-center gap-2 mb-2">
-          <span class="tag tag-red">${esc(ev.type)}</span>
+        <div class="flex justify-between items-center gap-1 flex-wrap mb-2">
+          <div class="flex items-center gap-1 flex-wrap">
+            ${ev.isSecretRoute ? '<span class="tag tag-secret">🕵️ 裏ルート</span>' : ''}
+            <span class="tag tag-red">${esc(ev.type)}</span>
+          </div>
           <span class="tag tag-black">期限前提出で +0.65 EXP</span>
         </div>
         <div class="flex justify-between items-center gap-2 mb-1">
           <span style="font-size:15px;font-weight:900;color:var(--blue);" class="truncate">📂 ${esc(cmp ? cmp.name : '志望企業')}</span>
-          ${evLink ? `<a class="url-chip" style="padding:3px 9px;font-size:11.5px;" href="${esc(evLink.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">🔗 ページへ ↗</a>` : ''}
+          ${evLink ? `<a class="url-chip ${evLink.isSecret ? 'url-chip-secret' : ''}" style="padding:3px 9px;font-size:11.5px;" href="${esc(evLink.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">${evLink.isSecret ? '🕵️ 裏ルートURL ↗' : '🔗 ページへ ↗'}</a>` : ''}
         </div>
-        <div style="font-size:19.5px;font-weight:900;line-height:1.35;color:var(--ink-black);">${esc(ev.title)}</div>
+        <div style="font-size:19px;font-weight:900;line-height:1.35;color:var(--ink-black);">${esc(ev.title)}</div>
+        ${ev.note ? `<div class="event-note-box truncate" style="margin-top:6px;">📝 ${esc(ev.note)}</div>` : ''}
       </div>
 
       <div style="background:var(--bg-soft);border:2px solid var(--border);border-radius:16px;padding:11px 14px;text-align:center;">
@@ -1684,16 +1900,25 @@
     const subMode = state.ui.swipeSubMode || 'swipe';
     const deck = getSwipeDeck();
     const pendingAll = getPendingEventsSortedAsc();
+    const secretPendingCount = pendingAll.filter((e) => e.isSecretRoute).length;
 
     const banner = isMobile
-      ? ''
+      ? `
+        <div class="flex gap-2 mb-2">
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" style="flex:1;" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URL登録</button>
+          <button type="button" class="sbtn sbtn-sm sbtn-red" data-action="open-add-event">＋ 通常追加</button>
+        </div>
+      `
       : `
         <div class="sakurai-mode-banner">
           <div class="banner-title-wrap">
             <h1 class="display-h1">🔥 直近締切 ＆ スワイプ提出</h1>
-            <p class="banner-sub">企業関係なく一番近い締切から表示。右スワイプで提出済にするとフォルダへ反映し、ななちゃんも成長します。</p>
+            <p class="banner-sub">検索に出ない裏ルート・招待制イベントもURL貼り付けで登録OK。右スワイプで提出済にするとフォルダ反映＆ななちゃん成長！</p>
           </div>
-          <button type="button" class="sbtn sbtn-red" data-action="open-add-event">＋ 締切を追加</button>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URL登録</button>
+            <button type="button" class="sbtn sbtn-red" data-action="open-add-event">＋ 締切を追加</button>
+          </div>
         </div>
       `;
 
@@ -1709,16 +1934,26 @@
     `;
 
     if (subMode === 'list') {
-      const doneAll = getAllEventsSortedAsc().filter((e) => e.done);
+      const onlySecret = state.ui.deadlineFilter === 'SECRET';
+      const filteredPending = onlySecret ? pendingAll.filter((e) => e.isSecretRoute) : pendingAll;
+      const doneAll = getAllEventsSortedAsc().filter((e) => e.done && (!onlySecret || e.isSecretRoute));
       return `
         ${banner}
         ${segmentSwitch}
-        <div class="flex justify-between items-center mb-2">
-          <h2 class="display-h2">近い順に並んでいます（未提出 ${pendingAll.length}件）</h2>
-          ${isMobile ? '<button type="button" class="sbtn sbtn-sm sbtn-red" data-action="open-add-event">＋追加</button>' : ''}
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
+          <h2 class="display-h2">近い順に並んでいます（未提出 ${filteredPending.length}件）</h2>
+          <div class="flex gap-1 flex-wrap">
+            <button type="button" class="sbtn sbtn-sm ${!onlySecret ? 'sbtn-red' : ''}" data-action="set-deadline-filter" data-filter="ALL">すべて (${pendingAll.length})</button>
+            <button type="button" class="sbtn sbtn-sm ${onlySecret ? 'sbtn-indigo' : ''}" data-action="set-deadline-filter" data-filter="SECRET">🕵️ 裏ルートのみ (${secretPendingCount})</button>
+          </div>
         </div>
         <div class="flex-col gap-2 mb-4">
-          ${pendingAll.length ? pendingAll.map((ev) => renderDeadlineRowHTML(ev, false)).join('') : '<div class="sakurai-card card-pad">未提出の締切はありません！</div>'}
+          ${filteredPending.length
+            ? filteredPending.map((ev) => renderDeadlineRowHTML(ev, false)).join('')
+            : `<div class="sakurai-card card-pad">
+                <div style="font-weight:800;color:var(--ink-body);">${onlySecret ? '未提出の裏ルートイベントはまだありません。' : '未提出の締切はありません！'}</div>
+                ${onlySecret ? '<button type="button" class="sbtn sbtn-sm sbtn-indigo mt-2" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URLを登録する</button>' : ''}
+              </div>`}
         </div>
         ${doneAll.length ? `
           <h2 class="display-h2 mb-2" style="color:var(--green-dark);">✅ 提出・完了済み（${doneAll.length}件）</h2>
@@ -2361,39 +2596,234 @@
     `);
   }
 
-  function openAddEventModal(presetCompanyId = '') {
+  const EVENT_TYPE_OPTIONS = [
+    '🕵️ 裏ルートインターン',
+    '🎟️ 招待制・非公開イベント',
+    '🤝 紹介・リファラル選考',
+    '📩 スカウト・早期選考',
+    '夏インターンES',
+    '説明会締切',
+    '夏インターン締切',
+    'Webテスト締切',
+    'その他イベント（手入力）'
+  ];
+
+  const ROUTE_SOURCE_OPTIONS = [
+    'OB/OG・先輩紹介',
+    'スカウト・DM',
+    '大学・研究室推薦',
+    'X・SNS・オプチャ',
+    'イベント参加者限定',
+    '就活エージェント',
+    '企業マイページ限定',
+    '手入力・その他'
+  ];
+
+  function updateEventUrlPreviewLink() {
+    const inp = document.getElementById('inputEventUrl');
+    const link = document.getElementById('previewEventUrlBtn');
+    if (!inp || !link) return;
+    const norm = normalizeExternalUrl(inp.value);
+    if (norm) {
+      link.setAttribute('href', norm);
+      link.style.display = 'inline-flex';
+    } else {
+      link.style.display = 'none';
+    }
+  }
+
+  function applyParsedPasteToEventForm(rawText, forceOverwrite = false) {
+    const form = document.getElementById('formAddEvent');
+    if (!form) return;
+    const parsed = parseEventPasteInput(rawText);
+    const statusEl = document.getElementById('eventPasteStatus');
+
+    const urlEl = form.querySelector('[name="url"]');
+    const titleEl = form.querySelector('[name="title"]');
+    const dtEl = form.querySelector('[name="dateTime"]');
+    const locEl = form.querySelector('[name="location"]');
+    const typeEl = form.querySelector('[name="type"]');
+    const secretEl = form.querySelector('[name="isSecretRoute"]');
+    const sourceEl = form.querySelector('[name="routeSource"]');
+    const noteEl = form.querySelector('[name="note"]');
+    const compEl = form.querySelector('[name="companyId"]');
+
+    if (parsed.url && urlEl && (forceOverwrite || !urlEl.value.trim())) {
+      urlEl.value = parsed.url;
+    }
+    if (parsed.title && titleEl && (forceOverwrite || !titleEl.value.trim())) {
+      titleEl.value = parsed.title;
+    }
+    if (parsed.dateTime && dtEl) {
+      dtEl.value = parsed.dateTime;
+    }
+    if (parsed.location && locEl && (forceOverwrite || !locEl.value.trim())) {
+      locEl.value = parsed.location;
+    }
+    if (parsed.isSecretRoute && secretEl) {
+      secretEl.checked = true;
+    }
+    if (parsed.type && typeEl) {
+      typeEl.value = parsed.type;
+    }
+    if (parsed.routeSource && sourceEl && (forceOverwrite || !sourceEl.value)) {
+      sourceEl.value = parsed.routeSource;
+    }
+    if (parsed.note && noteEl && (forceOverwrite || !noteEl.value.trim())) {
+      noteEl.value = parsed.note;
+    }
+    if (parsed.matchedCompanyId && compEl && compEl.value !== '__NEW__') {
+      compEl.value = parsed.matchedCompanyId;
+    }
+    updateEventUrlPreviewLink();
+
+    if (statusEl) {
+      if (parsed.found && parsed.found.length) {
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = `✨ 自動解析して入力しました：${parsed.found.join('・')}（内容は下で自由に手直しできます）`;
+      } else {
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = '📝 テキストを読み込みました。タイトルやURLを下の欄で調整して登録してください。';
+      }
+    }
+  }
+
+  function openAddEventModal(opts = '') {
+    const conf = typeof opts === 'string'
+      ? { presetCompanyId: opts, secretMode: false, editEventId: '' }
+      : (opts || {});
+    const editEv = conf.editEventId ? state.events.find((x) => x.id === conf.editEventId) : null;
+    const isEdit = Boolean(editEv);
+    const isSecretDefault = isEdit ? Boolean(editEv.isSecretRoute) : Boolean(conf.secretMode);
+    const selectedCompanyId = isEdit
+      ? editEv.companyId
+      : (conf.presetCompanyId || (state.companies[0] ? state.companies[0].id : '__NEW__'));
+    const selectedType = isEdit
+      ? (editEv.type || '夏インターンES')
+      : (isSecretDefault ? '🕵️ 裏ルートインターン' : '夏インターンES');
+    const selectedSource = isEdit ? (editEv.routeSource || '') : (isSecretDefault ? '手入力・その他' : '');
+    const typeList = EVENT_TYPE_OPTIONS.includes(selectedType) ? EVENT_TYPE_OPTIONS : [selectedType, ...EVENT_TYPE_OPTIONS];
+    const defaultDt = isEdit ? toDtLocal(editEv.dateTime) : toDtLocal(offsetISO(72, 23, 59));
+    const showNewCompanyInit = selectedCompanyId === '__NEW__' || state.companies.length === 0;
+
     openModal(`
       <div class="flex justify-between items-center mb-3">
-        <h2 class="display-h2">🔥 説明会・イベント・締切を追加</h2>
+        <h2 class="display-h2">${isEdit ? '✏️ イベント・裏ルート情報を編集' : (isSecretDefault ? '🕵️ 裏ルート・URL貼り付け登録' : '🔥 説明会・イベント・締切を手入力 / URL登録')}</h2>
         <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
+
       <form id="formAddEvent" class="flex-col gap-3">
+        <input type="hidden" name="editEventId" value="${isEdit ? esc(editEv.id) : ''}" />
+
+        <div class="secret-paste-box">
+          <div class="flex justify-between items-center gap-2 flex-wrap mb-1">
+            <label for="eventPasteBox" style="font-size:13px;font-weight:900;color:#312e81;margin:0;">
+              🔗 URL または LINE・DM・メールの案内文をそのまま貼り付け（自動入力）
+            </label>
+            <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="paste-from-clipboard">📋 クリップボード貼付</button>
+          </div>
+          <textarea class="textarea" id="eventPasteBox" rows="2" style="min-height:66px;font-size:13.5px;background:#fff;"
+            placeholder="例：https://forms.gle/xxxx や、スカウトDM・紹介LINEの案内文をまるごと貼るだけでURL・日時・場所・合言葉を自動抽出！"></textarea>
+          <div class="flex justify-between items-center gap-2 flex-wrap mt-2">
+            <span style="font-size:11.5px;font-weight:700;color:#4338ca;">検索に出ない非公開URL・Googleフォーム・Zoom・紹介文に対応</span>
+            <button type="button" class="sbtn sbtn-sm" data-action="parse-paste-box">✨ 自動解析して下の欄に入力</button>
+          </div>
+          <div id="eventPasteStatus" class="parse-status-banner hidden"></div>
+        </div>
+
+        <label class="secret-toggle-card">
+          <div>
+            <div style="font-size:14px;font-weight:900;color:#312e81;">🕵️ 裏ルート・検索非公開イベントとしてマーク</div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);">一覧・スワイプ・Excelで「裏ルート」バッジ付きで管理＆絞り込みできます</div>
+          </div>
+          <input type="checkbox" name="isSecretRoute" value="1" ${isSecretDefault ? 'checked' : ''} />
+        </label>
+
         <div class="form-grid">
           <div class="field">
             <label>企業フォルダ *</label>
-            <select class="select" name="companyId" required>
-              ${state.companies.map((c) => `<option value="${c.id}" ${c.id === presetCompanyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            <select class="select" name="companyId" id="selectEventCompany" required>
+              ${state.companies.map((c) => `<option value="${c.id}" ${c.id === selectedCompanyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              <option value="__NEW__" ${showNewCompanyInit ? 'selected' : ''}>＋ 新しい企業フォルダを同時作成（手入力）</option>
             </select>
           </div>
           <div class="field">
-            <label>種別</label>
+            <label>イベント種別</label>
             <select class="select" name="type">
-              <option value="夏インターンES">夏インターンES</option>
-              <option value="説明会締切">説明会締切</option>
-              <option value="夏インターン締切">夏インターン締切</option>
-              <option value="Webテスト締切">Webテスト締切</option>
+              ${typeList.map((tp) => `<option value="${esc(tp)}" ${tp === selectedType ? 'selected' : ''}>${esc(tp)}</option>`).join('')}
             </select>
           </div>
         </div>
-        <div class="field"><label>タイトル *</label><input class="input" name="title" required placeholder="例：夏インターン 1次ES提出締切 / 会社説明会" /></div>
-        <div class="form-grid">
-          <div class="field"><label>締切・開催日時 *</label><input class="input" type="datetime-local" name="dateTime" value="${toDtLocal()}" required /></div>
-          <div class="field"><label>場所・提出先</label><input class="input" name="location" placeholder="マイページ / Zoom" /></div>
+
+        <div id="newCompanyInlineBox" class="sakurai-card card-pad-sm ${showNewCompanyInit ? '' : 'hidden'}" style="background:#f8fafc;">
+          <div style="font-size:12.5px;font-weight:900;color:var(--blue);margin-bottom:8px;">📂 新規企業フォルダを同時作成</div>
+          <div class="form-grid">
+            <div class="field">
+              <label>新しい企業名 *</label>
+              <input class="input" name="newCompanyName" id="inputNewCompanyName" ${showNewCompanyInit ? 'required' : ''} placeholder="例：〇〇株式会社 / スタートアップ名" />
+            </div>
+            <div class="field">
+              <label>業界（任意）</label>
+              <input class="input" name="newCompanyIndustry" placeholder="例：IT / コンサル / AIスタートアップ" />
+            </div>
+          </div>
         </div>
-        <div class="field"><label>説明会・応募ページURL（任意・空欄でも企業の採用リンク等から飛べます）</label><input class="input" name="url" placeholder="https://..." /></div>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
-          <button type="submit" class="sbtn sbtn-red">追加する</button>
+
+        <div class="field">
+          <label>イベント・インターン名（手入力OK）*</label>
+          <input class="input" name="title" required value="${isEdit ? esc(editEv.title) : ''}" placeholder="例：【非公開】29卒 裏ルート夏インターン / OB紹介限定座談会" />
+        </div>
+
+        <div class="field">
+          <div class="flex justify-between items-center gap-2 mb-1">
+            <label style="margin:0;">応募・参加URL（貼り付けで即リンク化）</label>
+            <a id="previewEventUrlBtn" class="url-chip url-chip-secret" style="padding:2px 9px;font-size:11.5px;display:${isEdit && normalizeExternalUrl(editEv.url) ? 'inline-flex' : 'none'};"
+              href="${isEdit && normalizeExternalUrl(editEv.url) ? esc(normalizeExternalUrl(editEv.url)) : '#'}" target="_blank" rel="noopener noreferrer">↗ URLを開いて確認</a>
+          </div>
+          <input class="input mono" id="inputEventUrl" name="url" value="${isEdit ? esc(editEv.url || '') : ''}" placeholder="https://forms.gle/... / https://zoom.us/... / 限定マイページURL" />
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>締切・開催日時 *</label>
+            <input class="input" type="datetime-local" id="inputEventDateTime" name="dateTime" value="${defaultDt}" required />
+            <div class="quick-chip-row">
+              <button type="button" class="quick-chip" data-action="set-quick-date" data-days="0">今日23:59</button>
+              <button type="button" class="quick-chip" data-action="set-quick-date" data-days="3">3日後</button>
+              <button type="button" class="quick-chip" data-action="set-quick-date" data-days="7">1週間後</button>
+              <button type="button" class="quick-chip" data-action="set-quick-date" data-days="14">2週間後</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>入手ルート（どこから知ったか）</label>
+            <select class="select" name="routeSource">
+              <option value="">（未設定）</option>
+              ${ROUTE_SOURCE_OPTIONS.map((src) => `<option value="${esc(src)}" ${src === selectedSource ? 'selected' : ''}>${esc(src)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>場所・提出先</label>
+            <input class="input" name="location" value="${isEdit ? esc(editEv.location || '') : ''}" placeholder="Googleフォーム / Zoom / 専用マイページ" />
+          </div>
+          <div class="field">
+            <label>紹介者・合言葉・優遇メモ（任意）</label>
+            <input class="input" name="note" value="${isEdit ? esc(editEv.note || '') : ''}" placeholder="例：〇〇先輩紹介 / 合言葉:2029 / ES免除" />
+          </div>
+        </div>
+
+        <div class="flex justify-between items-center gap-2 flex-wrap mt-1">
+          ${isEdit
+            ? `<button type="button" class="sbtn sbtn-sm sbtn-ghost" style="color:var(--red);" data-action="delete-event" data-event-id="${esc(editEv.id)}">🗑️ このイベントを削除</button>`
+            : '<span></span>'}
+          <div class="flex gap-2">
+            <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
+            <button type="submit" class="sbtn ${isSecretDefault ? 'sbtn-indigo' : 'sbtn-red'}">
+              ${isEdit ? '💾 変更を保存' : (isSecretDefault ? '🕵️ 裏ルートを登録（+0.25 EXP）' : '＋ イベントを登録（+0.15 EXP）')}
+            </button>
+          </div>
         </div>
       </form>
     `);
@@ -2971,7 +3401,81 @@
     }
 
     if (action === 'open-add-company') { openAddCompanyModal(); return; }
-    if (action === 'open-add-event') { openAddEventModal(actEl.getAttribute('data-company-id') || ''); return; }
+    if (action === 'open-add-event') {
+      openAddEventModal({
+        presetCompanyId: actEl.getAttribute('data-company-id') || '',
+        secretMode: actEl.getAttribute('data-secret-mode') === '1'
+      });
+      return;
+    }
+    if (action === 'edit-event') {
+      openAddEventModal({ editEventId: actEl.getAttribute('data-event-id') || '' });
+      return;
+    }
+    if (action === 'delete-event') {
+      const evId = actEl.getAttribute('data-event-id');
+      const target = state.events.find((x) => x.id === evId);
+      if (!target) return;
+      state.events = state.events.filter((x) => x.id !== evId);
+      state.swipeSession.skippedIds = (state.swipeSession.skippedIds || []).filter((id) => id !== evId);
+      saveState();
+      closeModal();
+      render();
+      showToast('イベントを削除しました', `「${target.title}」を削除しました`, 'info');
+      return;
+    }
+    if (action === 'toggle-folder-secret') {
+      state.ui.folderOnlySecret = actEl.getAttribute('data-only') === '1';
+      render();
+      return;
+    }
+    if (action === 'set-deadline-filter') {
+      state.ui.deadlineFilter = actEl.getAttribute('data-filter') || 'ALL';
+      render();
+      return;
+    }
+    if (action === 'paste-from-clipboard') {
+      const box = document.getElementById('eventPasteBox');
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then((txt) => {
+          if (!txt || !txt.trim()) {
+            showToast('クリップボードが空です', 'URLや案内文をコピーしてから押してください', 'info');
+            return;
+          }
+          if (box) box.value = txt;
+          applyParsedPasteToEventForm(txt, false);
+          playUiSound('yes');
+        }).catch(() => {
+          if (box) box.focus();
+          showToast('貼り付け欄を長押ししてペーストしてください', '貼り付けると自動でURL・日時・場所を読み取ります', 'info');
+        });
+      } else {
+        if (box) box.focus();
+        showToast('貼り付け欄にペーストしてください', '貼り付けると自動でURL・日時・場所を読み取ります', 'info');
+      }
+      return;
+    }
+    if (action === 'parse-paste-box') {
+      const box = document.getElementById('eventPasteBox');
+      const txt = box ? box.value.trim() : '';
+      if (!txt) {
+        showToast('URLまたは案内文を貼り付けてください', '例：https://forms.gle/... や招待メッセージ', 'info');
+        if (box) box.focus();
+        return;
+      }
+      applyParsedPasteToEventForm(txt, true);
+      playUiSound('yes');
+      return;
+    }
+    if (action === 'set-quick-date') {
+      const days = Number(actEl.getAttribute('data-days') || 0);
+      const dtInp = document.getElementById('inputEventDateTime');
+      if (dtInp) {
+        dtInp.value = toDtLocal(offsetISO(days * 24, 23, 59));
+        playUiSound('select');
+      }
+      return;
+    }
     if (action === 'open-confirm-decision') { openConfirmDecisionModal(); return; }
     if (action === 'open-add-es') { openAddEsModal(); return; }
     if (action === 'open-gmail-login') { openGmailLoginModal(); return; }
@@ -3060,9 +3564,35 @@
     }
   });
 
+  // Auto-parse when pasting URL or invitation text into the event modal
+  document.addEventListener('paste', (e) => {
+    const t = e.target;
+    if (!t) return;
+    if (t.id === 'eventPasteBox') {
+      setTimeout(() => {
+        if (t.value && t.value.trim()) applyParsedPasteToEventForm(t.value, false);
+      }, 15);
+    } else if (t.id === 'inputEventUrl') {
+      setTimeout(() => {
+        updateEventUrlPreviewLink();
+        const form = document.getElementById('formAddEvent');
+        const locEl = form && form.querySelector('[name="location"]');
+        const norm = normalizeExternalUrl(t.value);
+        if (norm && locEl && !locEl.value.trim()) {
+          const plat = detectPlatformFromUrl(norm);
+          if (plat.location) locEl.value = plat.location;
+        }
+      }, 15);
+    }
+  });
+
   // Live input handlers
   document.addEventListener('input', (e) => {
     const t = e.target;
+    if (t.id === 'inputEventUrl') {
+      updateEventUrlPreviewLink();
+      return;
+    }
     if (t.getAttribute('data-action') === 'folder-search') {
       state.ui.folderSearch = t.value;
       render();
@@ -3142,6 +3672,21 @@
 
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.id === 'selectEventCompany') {
+      const box = document.getElementById('newCompanyInlineBox');
+      const nameInp = document.getElementById('inputNewCompanyName');
+      const isNew = t.value === '__NEW__';
+      if (box) box.classList.toggle('hidden', !isNew);
+      if (nameInp) {
+        if (isNew) {
+          nameInp.setAttribute('required', 'required');
+          nameInp.focus();
+        } else {
+          nameInp.removeAttribute('required');
+        }
+      }
+      return;
+    }
     if (t.hasAttribute('data-excel-es-status')) {
       const es = state.esList.find((x) => x.id === t.getAttribute('data-excel-es-status'));
       if (es) {
@@ -3230,30 +3775,105 @@
     if (form.id === 'formAddEvent') {
       e.preventDefault();
       const fd = new FormData(form);
+      const editEventId = String(fd.get('editEventId') || '').trim();
+      let companyId = String(fd.get('companyId') || '');
+      let createdCompanyName = '';
+
+      if (companyId === '__NEW__') {
+        const newName = String(fd.get('newCompanyName') || '').trim();
+        if (!newName) {
+          showToast('企業名を入力してください', '新しい企業フォルダ名を入力すると同時に作成できます', 'urgent');
+          return;
+        }
+        const newCmp = {
+          id: uid('cmp'),
+          name: newName,
+          industry: String(fd.get('newCompanyIndustry') || '志望業界').trim(),
+          priority: 'S',
+          stage: '裏ルート・個別応募',
+          mypageId: '',
+          url: '',
+          memo: ''
+        };
+        state.companies.unshift(newCmp);
+        companyId = newCmp.id;
+        createdCompanyName = newCmp.name;
+      }
+
       const dt = String(fd.get('dateTime'));
+      const isSecretRoute = fd.get('isSecretRoute') === '1';
+      const routeSource = String(fd.get('routeSource') || '').trim();
+      const url = String(fd.get('url') || '').trim();
+      const note = String(fd.get('note') || '').trim();
+      const type = String(fd.get('type') || '夏インターンES');
+      const title = String(fd.get('title') || '').trim();
+      const location = String(fd.get('location') || (url ? detectPlatformFromUrl(normalizeExternalUrl(url)).location : 'オンライン')).trim();
+
+      if (editEventId) {
+        const existing = state.events.find((x) => x.id === editEventId);
+        if (existing) {
+          existing.companyId = companyId;
+          existing.type = type;
+          existing.title = title;
+          existing.dateTime = dt;
+          existing.endDateTime = addHoursISO(dt, 1);
+          existing.location = location;
+          existing.url = url;
+          existing.isSecretRoute = isSecretRoute;
+          existing.routeSource = routeSource;
+          existing.note = note;
+          saveState();
+          closeModal();
+          render();
+          showToast('✏️ イベント情報を更新しました', `${existing.title}${createdCompanyName ? `（新規フォルダ：${createdCompanyName}）` : ''}`, 'ok');
+          return;
+        }
+      }
+
       const ev = {
         id: uid('evt'),
-        companyId: String(fd.get('companyId')),
-        type: String(fd.get('type')),
-        title: String(fd.get('title')).trim(),
+        companyId,
+        type,
+        title,
         dateTime: dt,
         endDateTime: addHoursISO(dt, 1),
-        location: String(fd.get('location') || 'オンライン').trim(),
-        url: String(fd.get('url') || '').trim(),
+        location,
+        url,
+        isSecretRoute,
+        routeSource,
         done: false,
         submittedAt: null,
         submittedVia: null,
         confirmed: false,
         esId: '',
         gcalSynced: false,
-        note: ''
+        note
       };
       state.events.push(ev);
       if (state.gcal.autoSync) syncEventToGoogleCalendar(ev, false);
+
+      const reward = rewardPet({
+        exp: isSecretRoute ? 25 : 15,
+        coins: isSecretRoute ? 15 : 10,
+        mood: 8,
+        icon: isSecretRoute ? '🕵️' : '🔥',
+        label: isSecretRoute ? `裏ルート登録「${ev.title}」` : `イベント登録「${ev.title}」`,
+        speech: isSecretRoute
+          ? 'おおっ！検索に出ない裏ルート見つけたの！？情報収集力すごすぎるっ✨ +0.25 EXP！'
+          : '新しい締切・イベントを登録したよ！忘れないように管理しようね♪ +0.15 EXP！'
+      });
+
       saveState();
       closeModal();
       render();
-      showToast('締切を追加しました', `${ev.title}（${formatDateJP(ev.dateTime)}）`, 'ok');
+      playUiSound('yes');
+      showToast(
+        isSecretRoute
+          ? `🕵️ 裏ルートを登録しました！（+${reward.expGain.toFixed(2)} EXP）`
+          : `イベントを登録しました！（+${reward.expGain.toFixed(2)} EXP）`,
+        `${ev.title}${createdCompanyName ? ` ／ 新規フォルダ「${createdCompanyName}」作成` : ''}（${formatDateJP(ev.dateTime)}）`,
+        isSecretRoute ? 'gold' : 'ok'
+      );
       return;
     }
 

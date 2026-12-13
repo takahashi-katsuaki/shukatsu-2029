@@ -308,15 +308,17 @@
       ['マイページID', company.mypageId || ''],
       ['企業研究メモ', company.memo || ''],
       ['', ''],
-      ['種別', '説明会・締切タイトル', '締切・開催日時', '提出状況', '場所・方法', 'イベント・応募URL', 'メモ']
+      ['ルート区分', '種別', '説明会・締切タイトル', '締切・開催日時', '提出状況', '場所・方法', '入手ルート', 'イベント・応募URL', 'メモ・合言葉']
     ];
     (events || []).forEach((ev) => {
       evRows.push([
+        ev.isSecretRoute ? '🕵️ 裏ルート' : '通常',
         ev.type || '',
         ev.title || '',
         fmtDt(ev.dateTime),
         ev.done ? '提出済' : '未提出',
         ev.location || '',
+        ev.routeSource || (ev.isSecretRoute ? '手入力・URL貼付' : '公式'),
         ev.url || company.url || '',
         ev.note || ''
       ]);
@@ -343,7 +345,7 @@
         name: '企業情報・締切一覧',
         headerRows: [0, 9],
         sectionRows: [1],
-        colWidths: [20, 34, 18, 12, 22, 36, 28],
+        colWidths: [14, 20, 34, 18, 12, 20, 18, 38, 30],
         rows: evRows
       },
       {
@@ -369,13 +371,24 @@
     });
 
     const evRows = [
-      ['企業名', '種別', 'タイトル', '締切・開催日時', '状態', 'イベント・応募URL', '場所', 'メモ']
+      ['企業名', 'ルート区分', '種別', 'タイトル', '締切・開催日時', '状態', '入手ルート', 'イベント・応募URL', '場所', 'メモ・合言葉']
     ];
     [...(state.events || [])]
       .sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime))
       .forEach((ev) => {
         const c = companyMap[ev.companyId] || {};
-        evRows.push([c.name || '', ev.type, ev.title, fmtDt(ev.dateTime), ev.done ? '提出済' : '未提出', ev.url || c.url || '', ev.location || '', ev.note || '']);
+        evRows.push([
+          c.name || '',
+          ev.isSecretRoute ? '🕵️ 裏ルート' : '通常',
+          ev.type,
+          ev.title,
+          fmtDt(ev.dateTime),
+          ev.done ? '提出済' : '未提出',
+          ev.routeSource || (ev.isSecretRoute ? '手入力・URL貼付' : '公式'),
+          ev.url || c.url || '',
+          ev.location || '',
+          ev.note || ''
+        ]);
       });
 
     const esRows = [
@@ -390,7 +403,7 @@
 
     const bytes = buildXlsxBytes([
       { name: '全企業ES一覧', headerRows: [0], colWidths: [22, 26, 12, 34, 10, 10, 56, 26], rows: esRows },
-      { name: '全企業締切一覧', headerRows: [0], colWidths: [22, 16, 34, 18, 10, 36, 20, 26], rows: evRows },
+      { name: '全企業締切一覧', headerRows: [0], colWidths: [22, 14, 18, 34, 18, 10, 18, 38, 20, 28], rows: evRows },
       { name: '志望企業フォルダ', headerRows: [0], colWidths: [24, 16, 10, 18, 36, 18, 42], rows: cmpRows }
     ]);
     const fname = `キャリパス29_全志望企業ES管理_${new Date().toISOString().slice(0, 10)}.xlsx`;

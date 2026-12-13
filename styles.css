@@ -1723,7 +1723,21 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   max-width: 580px;
   max-height: 90vh;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 22px 24px;
+}
+
+.modal-dialog .sbtn {
+  white-space: normal;
+  max-width: 100%;
+  text-align: center;
+  line-height: 1.3;
+}
+
+@media (max-width: 640px) {
+  .modal-dialog {
+    padding: 16px 15px;
+  }
 }
 
 .evo-dialog {
@@ -1966,3 +1980,107 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
   display: inline-block;
 }
 
+/* =========================================================
+   SECRET ROUTE / MANUAL URL EVENT REGISTRATION UI
+   ========================================================= */
+.tag-secret {
+  background: linear-gradient(135deg, #312e81 0%, #6d28d9 100%);
+  color: #fde68a;
+  border: 1.5px solid #1e1b4b;
+}
+
+.url-chip-secret {
+  border-color: #6d28d9;
+  background: #f5f3ff;
+  color: #4c1d95;
+}
+.url-chip-secret:hover {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
+.deadline-row.is-secret-route:not(.is-done):not(.level-urgent) {
+  border-color: #c4b5fd;
+  border-left-color: #6d28d9;
+  background: #faf7ff;
+}
+
+.event-note-box {
+  margin-top: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #f5f3ff;
+  border: 1.5px dashed #8b5cf6;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #4c1d95;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.secret-paste-box {
+  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
+  border: 2.5px solid #4338ca;
+  border-radius: 15px;
+  padding: 12px 14px;
+}
+
+.secret-toggle-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 2px solid var(--ink-black);
+  background: #faf5ff;
+  cursor: pointer;
+}
+.secret-toggle-card input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: #6d28d9;
+  flex-shrink: 0;
+}
+
+.quick-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.quick-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--ink-strong);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.quick-chip:hover {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo-dark);
+}
+
+.parse-status-banner {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1.5px solid #059669;
+  color: #065f46;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
