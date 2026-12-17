@@ -305,6 +305,8 @@
       ['志望度', company.priority || ''],
       ['選考ステータス', company.stage || ''],
       ['採用ページURL', company.url || ''],
+      ['マイページURL', company.mypageUrl || ''],
+      ['説明会・インターンURL', company.eventUrl || ''],
       ['マイページID', company.mypageId || ''],
       ['企業研究メモ', company.memo || ''],
       ['', ''],
@@ -343,7 +345,7 @@
       },
       {
         name: '企業情報・締切一覧',
-        headerRows: [0, 9],
+        headerRows: [0, 11],
         sectionRows: [1],
         colWidths: [14, 20, 34, 18, 12, 20, 18, 38, 30],
         rows: evRows

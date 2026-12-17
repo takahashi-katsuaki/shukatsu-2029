@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   './pet.js',
   './sync.js',
   './excel.js',
+  './scout.js',
   './app.js',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',

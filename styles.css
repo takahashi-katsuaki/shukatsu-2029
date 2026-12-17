@@ -2084,3 +2084,127 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
     gap: 10px;
   }
 }
+
+/* =========================================================
+   SMART COMPANY SEARCH & LIVE URL DEADLINE ANALYZER
+   ========================================================= */
+.scout-search-panel {
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  border: 2.5px solid var(--ink-black);
+  border-radius: 18px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.14);
+}
+
+.scout-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.scout-search-row .input {
+  flex: 1;
+  min-width: 190px;
+  font-weight: 800;
+  font-size: 15px;
+  border-width: 2.5px;
+  border-color: var(--ink-black);
+}
+
+.scout-results-box {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scout-candidate-card {
+  background: #ffffff;
+  border: 2px solid var(--ink-black);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.scout-candidate-urls {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--blue-dark);
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.scout-popular-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+  align-items: center;
+}
+
+.url-scanner-card {
+  background: linear-gradient(135deg, #f0f9ff 0%, #ecfdf5 100%);
+  border: 2.5px solid var(--blue);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.url-scan-report {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid var(--green);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-black);
+  line-height: 1.55;
+}
+.url-scan-report.is-warn {
+  border-color: var(--gold);
+  background: #fffbeb;
+}
+
+.tag-live-url {
+  background: #047857;
+  color: #ffffff;
+}
+
+.tag-estimate {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1.5px solid #f59e0b;
+}
+
+.modal-suggest-list {
+  margin-top: 6px;
+  border: 2px solid var(--ink-black);
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.modal-suggest-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: #ffffff;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+.modal-suggest-item:last-child { border-bottom: none; }
+.modal-suggest-item:hover { background: var(--blue-soft); }
+

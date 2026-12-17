@@ -12,6 +12,8 @@
   let activeDragCleanups = [];
   let petJustHappy = false;
   let petPopText = '';
+  let scoutBusy = false;
+  const folderScanReports = {};
 
   const TABS = [
     {
@@ -679,6 +681,467 @@
     }
 
     return res;
+  }
+
+  // =========================================================
+  // SMART COMPANY AUTO-SEARCH & LIVE URL DEADLINE REFLECTION
+  // =========================================================
+  function findExistingCompanyByName(rawName) {
+    const clean = String(rawName || '').trim().toLowerCase().replace(/株式会社|\(株\)|（株）|\s+/g, '');
+    if (!clean) return null;
+    return state.companies.find((c) => {
+      const n = String(c.name || '').trim().toLowerCase().replace(/株式会社|\(株\)|（株）|\s+/g, '');
+      return n === clean;
+    }) || null;
+  }
+
+  function ensureCompanyStarterKit(cmp, extraEsQuestions = []) {
+    // 1. Ensure company has at least one ES sheet ready in ES tab & PC Excel
+    let compEs = state.esList.find((e) => e.companyId === cmp.id);
+    if (!compEs) {
+      const baseQs = (window.CareerScout ? window.CareerScout.getEsTemplatesForCompany(cmp.industry) : [
+        { prompt: '学生時代に最も力を入れたこと（ガクチカ）を教えてください。', limit: 400 },
+        { prompt: '当社を志望する理由を教えてください。', limit: 400 }
+      ]);
+      const mergedQs = [...extraEsQuestions, ...baseQs].slice(0, 4).map((q) => ({
+        id: uid('q'),
+        prompt: q.prompt,
+        limit: q.limit || 400,
+        answer: ''
+      }));
+      compEs = {
+        id: uid('es'),
+        companyId: cmp.id,
+        title: `${cmp.name} 29卒 インターン・本選考ES`,
+        status: '下書き',
+        rewardedSubmit: false,
+        deadline: offsetISO(21 * 24, 23, 59),
+        memo: cmp.memo || '企業検索から自動生成されたESシートです。設問は自由に編集できます。',
+        questions: mergedQs
+      };
+      state.esList.unshift(compEs);
+    } else if (extraEsQuestions.length) {
+      const existingPrompts = new Set((compEs.questions || []).map((q) => q.prompt));
+      extraEsQuestions.forEach((q) => {
+        if (!existingPrompts.has(q.prompt)) {
+          compEs.questions.push({ id: uid('q'), prompt: q.prompt, limit: q.limit || 400, answer: '' });
+          existingPrompts.add(q.prompt);
+        }
+      });
+    }
+
+    // 2. Ensure company has starter 29卒 events if zero events exist yet
+    const existingEvs = state.events.filter((e) => e.companyId === cmp.id);
+    if (existingEvs.length === 0 && window.CareerScout) {
+      const starters = window.CareerScout.buildStarterEvents(cmp.id, cmp);
+      starters.forEach((st) => {
+        state.events.push({
+          id: uid('evt'),
+          companyId: cmp.id,
+          type: st.type,
+          title: st.title,
+          dateTime: st.dateTime,
+          endDateTime: addHoursISO(st.dateTime, 1),
+          location: st.location,
+          url: st.url,
+          isSecretRoute: false,
+          routeSource: '',
+          isEstimate: true,
+          sourceKind: 'estimate',
+          done: false,
+          submittedAt: null,
+          submittedVia: null,
+          confirmed: false,
+          esId: st.type.includes('ES') ? compEs.id : '',
+          gcalSynced: false,
+          note: st.note
+        });
+      });
+    }
+    return compEs;
+  }
+
+  function applyAnalyzedResultToCompany(cmp, parsed, sourceUrl, originLabel = 'URL自動解析') {
+    if (!cmp || !parsed) return { addedEvents: 0, addedEs: 0, linksUpdated: 0 };
+    let linksUpdated = 0;
+
+    if (parsed.recruitUrl && !cmp.url) {
+      cmp.url = parsed.recruitUrl;
+      linksUpdated++;
+    }
+    if (parsed.mypageUrl && parsed.mypageUrl !== cmp.mypageUrl) {
+      cmp.mypageUrl = parsed.mypageUrl;
+      linksUpdated++;
+    }
+    if (parsed.eventUrl && parsed.eventUrl !== cmp.eventUrl) {
+      cmp.eventUrl = parsed.eventUrl;
+      linksUpdated++;
+    }
+
+    let addedEvents = 0;
+    const incomingEvents = Array.isArray(parsed.events) ? parsed.events : [];
+    if (incomingEvents.length > 0) {
+      // Remove untouched estimate placeholders when real deadlines are extracted!
+      state.events = state.events.filter((e) => !(e.companyId === cmp.id && e.isEstimate && !e.done));
+
+      const existingKeys = new Set(
+        state.events
+          .filter((e) => e.companyId === cmp.id)
+          .map((e) => `${String(e.dateTime || '').slice(0, 10)}|${String(e.title || '').slice(0, 16)}`)
+      );
+
+      incomingEvents.forEach((evIn) => {
+        const key = `${String(evIn.dateTime || '').slice(0, 10)}|${String(evIn.title || '').slice(0, 16)}`;
+        if (existingKeys.has(key)) return;
+        existingKeys.add(key);
+
+        const newEv = {
+          id: uid('evt'),
+          companyId: cmp.id,
+          type: evIn.type || '説明会締切',
+          title: evIn.title,
+          dateTime: evIn.dateTime,
+          endDateTime: addHoursISO(evIn.dateTime, 1),
+          location: evIn.location || '公式採用ページ・マイページ',
+          url: evIn.url || sourceUrl || cmp.eventUrl || cmp.url || '',
+          isSecretRoute: Boolean(evIn.type && evIn.type.includes('裏ルート')),
+          routeSource: originLabel,
+          isEstimate: false,
+          sourceKind: 'url_live',
+          done: false,
+          submittedAt: null,
+          submittedVia: null,
+          confirmed: false,
+          esId: '',
+          gcalSynced: false,
+          note: evIn.note || `${originLabel}で自動取得`
+        };
+        state.events.push(newEv);
+        if (state.gcal.autoSync) syncEventToGoogleCalendar(newEv, false);
+        addedEvents++;
+      });
+    }
+
+    let addedEs = 0;
+    const incomingEs = Array.isArray(parsed.esQuestions) ? parsed.esQuestions : [];
+    if (incomingEs.length > 0) {
+      const compEs = ensureCompanyStarterKit(cmp, []);
+      const existingPrompts = new Set((compEs.questions || []).map((q) => q.prompt));
+      incomingEs.forEach((q) => {
+        if (!existingPrompts.has(q.prompt)) {
+          compEs.questions.unshift({ id: uid('q'), prompt: q.prompt, limit: q.limit || 400, answer: '' });
+          existingPrompts.add(q.prompt);
+          addedEs++;
+        }
+      });
+    }
+
+    return { addedEvents, addedEs, linksUpdated };
+  }
+
+  async function runCompanyUrlScan(companyId, rawUrl, opts = {}) {
+    const cmp = getCompany(companyId);
+    if (!cmp || !window.CareerScout) return;
+    const targetUrl = normalizeExternalUrl(rawUrl || cmp.eventUrl || cmp.url || cmp.mypageUrl);
+    if (!targetUrl) {
+      folderScanReports[companyId] = {
+        loading: false,
+        warn: true,
+        showPasteFallback: true,
+        message: '解析するURLが未入力です。採用ページや説明会ページのURLを入力して「解析」を押すか、下の本文貼付から抽出してください。'
+      };
+      render();
+      return;
+    }
+
+    folderScanReports[companyId] = {
+      loading: true,
+      warn: false,
+      showPasteFallback: false,
+      message: `🔍 ${targetUrl} の中身を読み込んで、マイページURL・説明会・ES締切を自動判定しています…`
+    };
+    render();
+
+    const fetched = await window.CareerScout.fetchReadablePage(targetUrl, 12000);
+    if (!fetched.ok) {
+      folderScanReports[companyId] = opts.silent
+        ? {
+            loading: false,
+            warn: false,
+            showPasteFallback: false,
+            message: '✨ 公式採用・マイページURL、ES設問、29卒目安スケジュールを自動セットしました！具体的な募集ページのURLを入れて「🔍 このURLから締切を自動取得」を押すか、マイページの本文をコピペして確定締切に更新できます。'
+          }
+        : {
+            loading: false,
+            warn: true,
+            showPasteFallback: true,
+            message: `ℹ️ 自動アクセスがサイト側の保護・ログイン制限等でブロックされました（${fetched.error}）。ページを開いて本文をコピーし、下の「📋 ページ本文から一括抽出」に貼ると即座に締切・残り日数を自動登録できます！`
+          };
+      render();
+      return;
+    }
+
+    const parsed = window.CareerScout.analyzePageContent(fetched.text, targetUrl, cmp.name);
+    const applied = applyAnalyzedResultToCompany(cmp, parsed, targetUrl, 'URL自動解析');
+
+    if (applied.addedEvents > 0 || applied.addedEs > 0 || applied.linksUpdated > 0) {
+      if (applied.addedEvents > 0) {
+        rewardPet({
+          exp: 15,
+          coins: 10,
+          mood: 6,
+          icon: '🌐',
+          label: `URLから締切を自動取得「${cmp.name}」`,
+          speech: `${cmp.name}のURLから最新締切を${applied.addedEvents}件見つけたよ！忘れないように管理しようね✨`
+        });
+      }
+      saveState();
+      const parts = [];
+      if (applied.addedEvents > 0) parts.push(`締切・説明会 ${applied.addedEvents}件を自動登録（残り日数を計算済）`);
+      if (applied.addedEs > 0) parts.push(`ES設問 ${applied.addedEs}件を抽出`);
+      if (applied.linksUpdated > 0) parts.push(`マイページ/説明会URLを自動更新`);
+      folderScanReports[companyId] = {
+        loading: false,
+        warn: false,
+        showPasteFallback: applied.addedEvents === 0,
+        message: `✅ URL解析完了！${parts.join(' ／ ')}`
+      };
+      if (!opts.silent) {
+        playUiSound('yes');
+        showToast('🌐 URLから自動取得しました！', parts.join('・'), 'ok');
+      }
+    } else if (parsed.loginWall) {
+      folderScanReports[companyId] = {
+        loading: false,
+        warn: true,
+        showPasteFallback: true,
+        message: '🔒 このURLはマイページのログイン画面でした。マイページにログイン後、締切一覧の文章をコピーして下の「📋 ページ本文から一括抽出」に貼ると一瞬で全締切＆残り日数を登録できます！'
+      };
+    } else {
+      folderScanReports[companyId] = {
+        loading: false,
+        warn: true,
+        showPasteFallback: true,
+        message: 'ℹ️ ページを読み込みましたが、具体的な締切日時（○月○日など）の表記が見つかりませんでした。具体的なインターン募集ページのURLを貼るか、下の「📋 本文から一括抽出」をご利用ください。'
+      };
+    }
+    render();
+  }
+
+  function runCompanyPastedTextScan(companyId, rawText, sourceUrl) {
+    const cmp = getCompany(companyId);
+    if (!cmp || !window.CareerScout) return;
+    const text = String(rawText || '').trim();
+    if (!text) {
+      showToast('テキストを入力してください', 'マイページや募集ページの本文をコピーして貼り付けます', 'info');
+      return;
+    }
+    const parsed = window.CareerScout.analyzePageContent(text, sourceUrl || cmp.eventUrl || cmp.url || '', cmp.name);
+    const applied = applyAnalyzedResultToCompany(cmp, parsed, sourceUrl || cmp.eventUrl || cmp.url || '', 'ページ本文抽出');
+    if (applied.addedEvents > 0 || applied.addedEs > 0 || applied.linksUpdated > 0) {
+      rewardPet({
+        exp: 15,
+        coins: 10,
+        mood: 6,
+        icon: '📋',
+        label: `ページ本文から締切抽出「${cmp.name}」`
+      });
+      saveState();
+      playUiSound('yes');
+      const parts = [];
+      if (applied.addedEvents > 0) parts.push(`締切・イベント ${applied.addedEvents}件`);
+      if (applied.addedEs > 0) parts.push(`ES設問 ${applied.addedEs}件`);
+      if (applied.linksUpdated > 0) parts.push(`関連URL ${applied.linksUpdated}件`);
+      folderScanReports[companyId] = {
+        loading: false,
+        warn: false,
+        showPasteFallback: false,
+        message: `✅ 貼り付けた本文から自動抽出しました：${parts.join(' ／ ')}（残り日数を自動計算済）`
+      };
+      showToast('✅ 本文から締切・ESを自動反映しました！', parts.join('・'), 'ok');
+    } else {
+      folderScanReports[companyId] = {
+        loading: false,
+        warn: true,
+        showPasteFallback: true,
+        message: '⚠️ 日付（例：6月20日 23:59 や 2027/02/10）を含む行が見つかりませんでした。締切日時が含まれる箇所を含めてコピーしてください。'
+      };
+    }
+    render();
+  }
+
+  async function addCompanyAndAutoPopulate(opts = {}) {
+    const rawName = String(opts.name || '').trim();
+    if (!rawName) return;
+
+    const existing = findExistingCompanyByName(rawName);
+    if (existing) {
+      state.ui.activeTab = 'folders';
+      state.ui.openFolderId = existing.id;
+      state.ui.folderSearch = '';
+      render();
+      showToast('すでに登録済みの企業です', `「${existing.name}」のフォルダを開きました`, 'info');
+      return;
+    }
+
+    const catalogMatch = window.CareerScout ? window.CareerScout.findBestCatalogMatch(rawName) : null;
+    const cmp = {
+      id: uid('cmp'),
+      name: catalogMatch && !opts.keepExactName ? catalogMatch.name : rawName,
+      industry: String(opts.industry || (catalogMatch && catalogMatch.industry) || '志望業界').trim(),
+      priority: String(opts.priority || 'A'),
+      stage: 'マイページ登録・情報収集',
+      mypageId: '',
+      url: String(opts.url || (catalogMatch && catalogMatch.url) || '').trim(),
+      mypageUrl: String(opts.mypageUrl || (catalogMatch && catalogMatch.mypageUrl) || '').trim(),
+      eventUrl: String(opts.eventUrl || (catalogMatch && catalogMatch.eventUrl) || '').trim(),
+      memo: String(opts.memo || (catalogMatch && catalogMatch.memo) || '').trim()
+    };
+
+    state.companies.unshift(cmp);
+    ensureCompanyStarterKit(cmp);
+
+    state.ui.activeTab = 'folders';
+    state.ui.openFolderId = cmp.id;
+    state.ui.folderSearch = '';
+
+    const reward = rewardPet({
+      exp: 20,
+      coins: 10,
+      mood: 6,
+      icon: '📂',
+      label: `企業フォルダ「${cmp.name}」を自動取得＆作成`,
+      speech: `${cmp.name}のフォルダに採用URL・説明会・ESを自動セットしたよっ✨ +0.20 EXP！`
+    });
+    saveState();
+    closeModal();
+    playUiSound('yes');
+
+    if (catalogMatch || cmp.url) {
+      folderScanReports[cmp.id] = {
+        loading: true,
+        warn: false,
+        showPasteFallback: false,
+        message: `✨ 公式URL・ES雛形・29卒目安スケジュールを反映済！さらに ${cmp.eventUrl || cmp.url} から最新の締切を自動チェック中…`
+      };
+      render();
+      showToast(
+        `✨ ${cmp.name} を自動反映！（+${reward.expGain.toFixed(2)} EXP）`,
+        '公式URL・マイページ・ES設問・締切チェック項目をセットしました',
+        'gold'
+      );
+      if (!opts.skipLiveFetch && window.CareerScout) {
+        await runCompanyUrlScan(cmp.id, cmp.eventUrl || cmp.url, { silent: true });
+      }
+    } else if (!opts.skipLiveFetch && window.CareerScout) {
+      // Unknown company -> auto-discover official website & recruiting page from Web!
+      folderScanReports[cmp.id] = {
+        loading: true,
+        warn: false,
+        showPasteFallback: false,
+        message: `🌐 Webから「${cmp.name}」の公式サイト・採用ページ・締切を自動検索しています…`
+      };
+      render();
+      showToast(
+        `📂 ${cmp.name} を作成＆Web自動検索中…`,
+        'ES雛形を作成しました。公式採用URLと締切を取得しています',
+        'gold'
+      );
+      scoutBusy = true;
+      try {
+        const discovered = await window.CareerScout.discoverCompanyFromWeb(cmp.name);
+        if (discovered.industry && cmp.industry === '志望業界') cmp.industry = discovered.industry;
+        if (discovered.url && !cmp.url) cmp.url = discovered.url;
+        if (discovered.mypageUrl && !cmp.mypageUrl) cmp.mypageUrl = discovered.mypageUrl;
+        if (discovered.eventUrl && !cmp.eventUrl) cmp.eventUrl = discovered.eventUrl;
+        if (discovered.memo && !cmp.memo) cmp.memo = discovered.memo;
+
+        // Update starter event URLs now that official URL was discovered
+        if (cmp.url || cmp.mypageUrl) {
+          state.events.forEach((ev) => {
+            if (ev.companyId === cmp.id && ev.isEstimate && !ev.url) {
+              ev.url = cmp.eventUrl || cmp.mypageUrl || cmp.url;
+            }
+          });
+        }
+
+        const applied = applyAnalyzedResultToCompany(cmp, {
+          recruitUrl: discovered.url,
+          mypageUrl: discovered.mypageUrl,
+          eventUrl: discovered.eventUrl,
+          events: discovered.events || [],
+          esQuestions: discovered.esQuestions || []
+        }, discovered.eventUrl || discovered.url, 'Web自動検索');
+
+        saveState();
+        folderScanReports[cmp.id] = {
+          loading: false,
+          warn: !cmp.url && applied.addedEvents === 0,
+          showPasteFallback: applied.addedEvents === 0,
+          message: discovered.statusMessage || '自動検索が完了しました。'
+        };
+      } finally {
+        scoutBusy = false;
+        render();
+      }
+    } else {
+      render();
+    }
+  }
+
+  async function fetchEventUrlLiveIntoModal() {
+    const form = document.getElementById('formAddEvent');
+    const urlInp = document.getElementById('inputEventUrl');
+    const statusEl = document.getElementById('eventPasteStatus');
+    if (!form || !urlInp || !window.CareerScout) return;
+    const rawUrl = normalizeExternalUrl(urlInp.value);
+    if (!rawUrl) {
+      showToast('先にURLを入力してください', '説明会やインターン募集ページのURLを貼ってから押します', 'info');
+      urlInp.focus();
+      return;
+    }
+
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = `🌐 ${rawUrl} のページを読み込んで、締切日時・タイトル・場所を自動判定しています…`;
+    }
+
+    const fetched = await window.CareerScout.fetchReadablePage(rawUrl, 12000);
+    if (!fetched.ok) {
+      if (statusEl) {
+        statusEl.textContent = `ℹ️ サイト側の保護により直接取得できませんでした（${fetched.error}）。ページの文章を上の貼り付け欄へコピーして「✨ 自動解析」を押してください。`;
+      }
+      return;
+    }
+
+    const parsed = window.CareerScout.analyzePageContent(fetched.text, rawUrl, '');
+    const titleEl = form.querySelector('[name="title"]');
+    const dtEl = form.querySelector('[name="dateTime"]');
+    const locEl = form.querySelector('[name="location"]');
+    const typeEl = form.querySelector('[name="type"]');
+    const noteEl = form.querySelector('[name="note"]');
+
+    const bestEv = parsed.events && parsed.events[0] ? parsed.events[0] : null;
+    if (bestEv) {
+      if (titleEl) titleEl.value = bestEv.title;
+      if (dtEl) dtEl.value = bestEv.dateTime;
+      if (typeEl && EVENT_TYPE_OPTIONS.includes(bestEv.type)) typeEl.value = bestEv.type;
+      if (locEl && !locEl.value.trim()) locEl.value = bestEv.location;
+      if (noteEl && !noteEl.value.trim()) noteEl.value = bestEv.note;
+      const diffInfo = getTimeDiffInfo(bestEv.dateTime);
+      if (statusEl) {
+        statusEl.textContent = `✅ URLから自動判定しました！締切：${formatDateJP(bestEv.dateTime)}（${diffInfo.label}）`;
+      }
+      playUiSound('yes');
+    } else {
+      if (titleEl && !titleEl.value.trim() && parsed.pageTitle) titleEl.value = parsed.pageTitle.slice(0, 72);
+      if (locEl && !locEl.value.trim()) locEl.value = detectPlatformFromUrl(rawUrl).location;
+      if (statusEl) {
+        statusEl.textContent = parsed.loginWall
+          ? '🔒 ログインが必要なマイページでした。ログイン後の文章を上の貼り付け欄に貼ると締切を自動抽出できます。'
+          : '✅ ページタイトルを取得しました（具体的な締切日時は見つからなかったため、下の欄で日時を指定してください）。';
+      }
+    }
   }
 
   function formatDateJP(iso) {
@@ -1547,61 +2010,76 @@
   // =========================================================
   // VIEW 1: 企業フォルダ管理 (SAKURAI BLUE — CLEAN & SCANNABLE)
   // =========================================================
-  function viewFolders(isMobile = false) {
-    if (state.ui.openFolderId) {
-      return viewOpenFolderDetail(state.ui.openFolderId, isMobile);
-    }
+  function renderScoutSearchResultsHTML(rawQuery) {
+    const q = String(rawQuery || '').trim();
+    if (!q || !window.CareerScout) return '';
+    const hits = window.CareerScout.searchCatalog(q, 6);
+    const exactExists = findExistingCompanyByName(q);
 
+    const cards = hits.map((item) => {
+      const already = findExistingCompanyByName(item.name);
+      const mpHost = item.mypageUrl || item.url || '';
+      const evHost = item.eventUrl || item.url || '';
+      return `
+        <div class="scout-candidate-card">
+          <div style="flex:1;min-width:210px;">
+            <div class="flex items-center gap-1 flex-wrap mb-1">
+              <span class="tag tag-mode">${esc(item.industry)}</span>
+              <span class="tag tag-live-url">公式URL・ES対応</span>
+            </div>
+            <div style="font-size:16px;font-weight:900;color:var(--ink-black);">${esc(item.name)}</div>
+            <div class="scout-candidate-urls">
+              🌐 採用/マイページ：${esc(mpHost)}
+              ${evHost && evHost !== mpHost ? `<br/>🎤 説明会/インターン：${esc(evHost)}` : ''}
+            </div>
+          </div>
+          ${already
+            ? `<button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-folder" data-company-id="${already.id}">📂 フォルダを開く</button>`
+            : `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="scout-add-catalog" data-catalog-name="${esc(item.name)}">⚡ 追加＆URL・ES・締切を自動反映</button>`}
+        </div>
+      `;
+    }).join('');
+
+    const hasExactCatalogHit = hits.some((h) => findExistingCompanyByName(h.name) || h.name.includes(q));
+    const webDiscoverCard = !exactExists
+      ? `
+        <div class="scout-candidate-card" style="background:#f8fafc;border-style:dashed;">
+          <div style="flex:1;min-width:210px;">
+            <div class="flex items-center gap-1 flex-wrap mb-1">
+              <span class="tag tag-indigo" style="background:var(--indigo-soft);color:var(--indigo-dark);">🌐 Web自動検索</span>
+              ${!hasExactCatalogHit ? '<span class="tag tag-soft">カタログ外の企業もOK</span>' : ''}
+            </div>
+            <div style="font-size:15px;font-weight:900;color:var(--ink-black);">「${esc(q)}」の公式URL・説明会・ESをWebから自動取得</div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-top:2px;">
+              公式サイト・採用ページを探してマイページURL・締切・ES雛形を自動セットします
+            </div>
+          </div>
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="scout-add-web" data-query="${esc(q)}" ${scoutBusy ? 'disabled' : ''}>
+            ${scoutBusy ? '🔍 検索中…' : '🌐 自動取得して追加'}
+          </button>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="scout-results-box">
+        <div style="font-size:12.5px;font-weight:900;color:var(--blue-dark);">
+          ✨ 「${esc(q)}」の検索候補（選ぶだけで公式URL・マイページ・説明会・ESが自動反映されます）
+        </div>
+        ${cards}
+        ${webDiscoverCard}
+      </div>
+    `;
+  }
+
+  function renderFolderCardsHTML(isMobile = false) {
     const q = (state.ui.folderSearch || '').trim().toLowerCase();
     const onlySecret = Boolean(state.ui.folderOnlySecret);
-    const totalSecretEvents = state.events.filter((e) => e.isSecretRoute).length;
     const secretFolderIds = new Set(state.events.filter((e) => e.isSecretRoute).map((e) => e.companyId));
     const list = state.companies.filter((c) => {
       if (onlySecret && !secretFolderIds.has(c.id)) return false;
       return !q || c.name.toLowerCase().includes(q) || c.industry.toLowerCase().includes(q);
     });
-
-    const filterRowHtml = `
-      <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
-        <div class="flex items-center gap-1 flex-wrap">
-          <button type="button" class="sbtn sbtn-sm ${!onlySecret ? 'sbtn-blue' : ''}" data-action="toggle-folder-secret" data-only="0">
-            📂 すべて (${state.companies.length})
-          </button>
-          <button type="button" class="sbtn sbtn-sm ${onlySecret ? 'sbtn-indigo' : ''}" data-action="toggle-folder-secret" data-only="1">
-            🕵️ 裏ルートあり (${secretFolderIds.size}社 / ${totalSecretEvents}件)
-          </button>
-        </div>
-        ${isMobile ? `
-          <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-add-event" data-secret-mode="1">
-            🕵️ 裏ルート・URL登録
-          </button>
-        ` : ''}
-      </div>
-    `;
-
-    const headerHtml = isMobile
-      ? `
-        <div class="flex gap-2 mb-2">
-          <input class="input" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名をさがす" />
-          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-company">＋企業</button>
-        </div>
-        ${filterRowHtml}
-      `
-      : `
-        <div class="sakurai-mode-banner">
-          <div class="banner-title-wrap">
-            <h1 class="display-h1">📂 志望企業のフォルダ</h1>
-            <p class="banner-sub">採用ページへ1クリックで移動。検索に出ない裏ルートインターンもURL貼り付け・手入力でそのまま登録できます。</p>
-          </div>
-          <div class="flex gap-2 flex-wrap">
-            <input class="input" style="width:195px;" type="search" data-action="folder-search" value="${esc(state.ui.folderSearch)}" placeholder="🔍 企業名でしぼり込み" />
-            <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1" data-help="検索に出てこない非公開・招待制インターンをURL貼り付けや手入力で登録します">🕵️ 裏ルート・URL登録</button>
-            <button type="button" class="sbtn sbtn-green" data-action="export-all-excel" data-help="全志望企業のES・締切をまとめたExcelファイル（.xlsx）を作成します">📊 全企業Excel</button>
-            <button type="button" class="sbtn sbtn-blue" data-action="open-add-company">＋ 企業フォルダ</button>
-          </div>
-        </div>
-        ${filterRowHtml}
-      `;
 
     const cardsHtml = list.map((c) => {
       const evs = state.events.filter((e) => e.companyId === c.id).sort((a, b) => new Date(a.dateTime) - new Date(b.dateTime));
@@ -1616,7 +2094,7 @@
       return `
         <div class="folder-card ${nextInfo && nextInfo.level === 'urgent' ? 'has-urgent' : ''}"
           data-action="open-folder" data-company-id="${c.id}"
-          data-help="クリックして「${esc(c.name)}」の締切一覧・Excel管理シート・メモを開きます">
+          data-help="クリックして「${esc(c.name)}」の締切一覧・URL自動解析・Excel管理シートを開きます">
           <div class="flex justify-between items-start gap-2">
             <div style="min-width:0;">
               <div class="flex items-center gap-1 flex-wrap mb-1">
@@ -1646,9 +2124,16 @@
           </div>
 
           <div class="flex items-center justify-between gap-2 flex-wrap" style="padding-top:6px;border-top:1.5px solid var(--border);">
-            <a class="url-chip" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
-              ${esc(rec.label)}
-            </a>
+            <div class="flex items-center gap-1 flex-wrap">
+              <a class="url-chip" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
+                ${esc(rec.label)}
+              </a>
+              ${c.mypageUrl && c.mypageUrl !== c.url ? `
+                <a class="url-chip" style="border-color:var(--indigo);background:var(--indigo-soft);color:var(--indigo-dark);" href="${esc(normalizeExternalUrl(c.mypageUrl))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
+                  🪪 マイページ ↗
+                </a>
+              ` : ''}
+            </div>
             ${!isMobile
               ? `<button type="button" class="sbtn sbtn-sm sbtn-green" data-action="export-company-excel" data-company-id="${c.id}" onclick="event.stopPropagation();">📊 Excel (.xlsx) ・ ES ${esCnt}</button>`
               : `<span class="tag tag-soft">ES ${esCnt}件</span>`}
@@ -1657,15 +2142,100 @@
       `;
     }).join('');
 
-    const emptyMsg = onlySecret
-      ? `<div class="sakurai-card card-pad">
-          <div style="font-weight:900;margin-bottom:8px;">🕵️ まだ裏ルートイベントが登録されていません</div>
-          <p style="font-size:13.5px;color:var(--ink-muted);margin-bottom:12px;">検索に出てこない招待制インターン・紹介選考・スカウトのURLを貼り付けて登録できます。</p>
-          <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URLを登録する</button>
+    if (cardsHtml) return cardsHtml;
+    if (onlySecret) {
+      return `<div class="sakurai-card card-pad">
+        <div style="font-weight:900;margin-bottom:8px;">🕵️ まだ裏ルートイベントが登録されていません</div>
+        <p style="font-size:13.5px;color:var(--ink-muted);margin-bottom:12px;">検索に出てこない招待制インターン・紹介選考・スカウトのURLを貼り付けて登録できます。</p>
+        <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URLを登録する</button>
+      </div>`;
+    }
+    return q
+      ? `<div class="sakurai-card card-pad" style="font-weight:800;color:var(--ink-body);">
+          登録済みフォルダには「${esc(q)}」がありません。上の検索結果から <strong>「⚡ 追加＆URL・ES・締切を自動反映」</strong> を押すと、そのままフォルダ作成＆自動取得できます！
         </div>`
-      : '<div class="sakurai-card card-pad">該当する企業フォルダがありません。</div>';
+      : '<div class="sakurai-card card-pad">まだ企業フォルダがありません。上の検索欄から志望企業を追加しよう！</div>';
+  }
 
-    return `${headerHtml}<div class="folder-grid">${cardsHtml || emptyMsg}</div>`;
+  function viewFolders(isMobile = false) {
+    if (state.ui.openFolderId) {
+      return viewOpenFolderDetail(state.ui.openFolderId, isMobile);
+    }
+
+    const q = (state.ui.folderSearch || '').trim();
+    const onlySecret = Boolean(state.ui.folderOnlySecret);
+    const totalSecretEvents = state.events.filter((e) => e.isSecretRoute).length;
+    const secretFolderIds = new Set(state.events.filter((e) => e.isSecretRoute).map((e) => e.companyId));
+    const popularSamples = ['トヨタ自動車株式会社', '三菱商事株式会社', '株式会社キーエンス', '株式会社リクルート', '任天堂株式会社', '株式会社NTTデータ', '株式会社三菱UFJ銀行', 'サントリーホールディングス株式会社'];
+
+    const scoutPanelHtml = `
+      <div class="scout-search-panel">
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
+          <div>
+            <div style="font-size:15px;font-weight:900;color:var(--ink-black);">
+              🔍 行きたい企業を検索 → マイページ・説明会URL・ES・締切を自動取得
+            </div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);">
+              Google検索に飛ばさず、アプリ内で公式採用・マイページURL・ES設問・締切カウントダウンを自動で取り込みます（65社DB＋Web自動検索）
+            </div>
+          </div>
+        </div>
+        <div class="scout-search-row">
+          <input class="input" id="smartCompanySearchInput" type="search" data-action="folder-search" value="${esc(q)}"
+            placeholder="企業名を入力（例：トヨタ / キーエンス / 三菱商事 / 任天堂 / リクルート…）" autocomplete="off" />
+          <button type="button" class="sbtn sbtn-blue" data-action="scout-search-submit" ${scoutBusy ? 'disabled' : ''}>
+            ${scoutBusy ? '🔍 取得中…' : '⚡ 検索して自動取得'}
+          </button>
+        </div>
+        <div class="scout-popular-chips">
+          <span style="font-size:11.5px;font-weight:900;color:var(--ink-muted);">ワンタップ追加：</span>
+          ${popularSamples.map((name) => {
+            const short = name.replace(/株式会社|ホールディングス/g, '');
+            const exists = findExistingCompanyByName(name);
+            return `<button type="button" class="quick-chip" data-action="${exists ? 'open-folder' : 'scout-add-catalog'}" ${exists ? `data-company-id="${exists.id}"` : `data-catalog-name="${esc(name)}"`}>${exists ? '✅ ' : '＋ '}${esc(short)}</button>`;
+          }).join('')}
+        </div>
+        <div id="scoutSearchResults">${renderScoutSearchResultsHTML(q)}</div>
+      </div>
+    `;
+
+    const filterRowHtml = `
+      <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <div class="flex items-center gap-1 flex-wrap">
+          <button type="button" class="sbtn sbtn-sm ${!onlySecret ? 'sbtn-blue' : ''}" data-action="toggle-folder-secret" data-only="0">
+            📂 すべて (${state.companies.length})
+          </button>
+          <button type="button" class="sbtn sbtn-sm ${onlySecret ? 'sbtn-indigo' : ''}" data-action="toggle-folder-secret" data-only="1">
+            🕵️ 裏ルートあり (${secretFolderIds.size}社 / ${totalSecretEvents}件)
+          </button>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-add-event" data-secret-mode="1">
+            🕵️ 裏ルート・URL登録
+          </button>
+          ${isMobile ? '<button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="open-add-company">＋ 手動作成</button>' : ''}
+        </div>
+      </div>
+    `;
+
+    const headerHtml = isMobile
+      ? `${scoutPanelHtml}${filterRowHtml}`
+      : `
+        <div class="sakurai-mode-banner">
+          <div class="banner-title-wrap">
+            <h1 class="display-h1">📂 志望企業のフォルダ</h1>
+            <p class="banner-sub">下の検索欄から企業を選ぶだけで、公式採用・マイページURL・説明会・ESが自動反映。PC版ではExcel（.xlsx）出力も1クリック。</p>
+          </div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="sbtn sbtn-green" data-action="export-all-excel" data-help="全志望企業のES・締切をまとめたExcelファイル（.xlsx）を作成します">📊 全企業Excel</button>
+            <button type="button" class="sbtn sbtn-blue" data-action="open-add-company">＋ 手動で企業作成</button>
+          </div>
+        </div>
+        ${scoutPanelHtml}
+        ${filterRowHtml}
+      `;
+
+    return `${headerHtml}<div class="folder-grid" id="folderGridContainer">${renderFolderCardsHTML(isMobile)}</div>`;
   }
 
   function renderCompanyExcelSectionPC(cmp) {
@@ -1756,9 +2326,11 @@
     const done = evs.filter((e) => e.done);
     const pct = evs.length ? Math.round((done.length / evs.length) * 100) : 0;
     const rec = getCompanyRecruitUrl(cmp);
-    const qIntern = encodeURIComponent(`${cmp.name} 29卒 夏インターン 締切`);
-    const qBrief = encodeURIComponent(`${cmp.name} 29卒 説明会 イベント`);
-    const qOneCareer = encodeURIComponent(`${cmp.name} ワンキャリア 29卒 ES 締切`);
+    const mypageHref = normalizeExternalUrl(cmp.mypageUrl);
+    const eventHref = normalizeExternalUrl(cmp.eventUrl);
+    const scanRep = folderScanReports[cmp.id] || null;
+    const defaultScanUrl = cmp.eventUrl || cmp.url || cmp.mypageUrl || '';
+    const compEsCount = state.esList.filter((e) => e.companyId === cmp.id).length;
 
     return `
       <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
@@ -1777,6 +2349,7 @@
             <div class="flex gap-1 flex-wrap mb-1">
               <span class="tag tag-mode">${esc(cmp.industry)}</span>
               <span class="tag tag-soft">${esc(cmp.stage)}</span>
+              <span class="tag tag-green">✍️ ES ${compEsCount}件</span>
               ${cmp.mypageId ? `<span class="tag tag-soft mono">ID: ${esc(cmp.mypageId)}</span>` : ''}
             </div>
             <h2 class="display-h1">${esc(cmp.name)}</h2>
@@ -1790,15 +2363,59 @@
 
         <div class="flex gap-2 flex-wrap mt-3">
           <a class="sbtn sbtn-sm sbtn-blue" data-company-rec-link="${cmp.id}" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer">${esc(rec.label)}</a>
-          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qIntern}" target="_blank" rel="noopener noreferrer">🔍 夏インターン締切</a>
-          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qBrief}" target="_blank" rel="noopener noreferrer">🎤 29卒 説明会・イベント</a>
-          <a class="sbtn sbtn-sm" href="https://www.google.com/search?q=${qOneCareer}" target="_blank" rel="noopener noreferrer">📘 ワンキャリア検索</a>
+          ${mypageHref ? `<a class="sbtn sbtn-sm sbtn-indigo" data-company-mypage-link="${cmp.id}" href="${esc(mypageHref)}" target="_blank" rel="noopener noreferrer">🪪 マイページ / エントリー ↗</a>` : ''}
+          ${eventHref && eventHref !== rec.url ? `<a class="sbtn sbtn-sm sbtn-green" data-company-event-link="${cmp.id}" href="${esc(eventHref)}" target="_blank" rel="noopener noreferrer">🎤 説明会・インターン一覧 ↗</a>` : ''}
+          <button type="button" class="sbtn sbtn-sm" data-action="open-company-es" data-company-id="${cmp.id}">✍️ この企業のESを編集</button>
         </div>
 
-        <div class="mt-3" style="padding-top:12px;border-top:1.5px dashed var(--border);">
-          <label style="display:block;font-size:12.5px;font-weight:900;color:var(--ink-muted);margin-bottom:4px;">🔗 採用ページ / マイページURL（入力すると即リンク化）</label>
-          <input class="input mono" style="font-size:13.5px;" data-company-url="${cmp.id}" value="${esc(cmp.url || '')}" placeholder="https://..." />
+        <div class="form-grid mt-3" style="padding-top:12px;border-top:1.5px dashed var(--border);">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:900;color:var(--ink-muted);margin-bottom:4px;">🌐 公式採用ページURL</label>
+            <input class="input mono" style="font-size:13px;" data-company-url="${cmp.id}" value="${esc(cmp.url || '')}" placeholder="https://..." />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:900;color:var(--ink-muted);margin-bottom:4px;">🪪 マイページ / 説明会URL</label>
+            <input class="input mono" style="font-size:13px;" data-company-mypage-url="${cmp.id}" value="${esc(cmp.mypageUrl || cmp.eventUrl || '')}" placeholder="https://..." />
+          </div>
         </div>
+      </div>
+
+      <div class="url-scanner-card">
+        <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
+          <div>
+            <div style="font-size:14.5px;font-weight:900;color:var(--blue-dark);">⚡ URLから説明会・ES締切と残り期間を自動判定</div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);">
+              採用・インターン募集ページのURLをそのまま読み込み、締切日時・マイページリンク・ES設問を自動抽出して管理します
+            </div>
+          </div>
+        </div>
+        <div class="scout-search-row">
+          <input class="input mono" id="folderScanUrlInput" style="font-size:13px;" value="${esc(defaultScanUrl)}" placeholder="https://... （インターン・説明会・募集要項ページのURL）" />
+          <button type="button" class="sbtn sbtn-sm sbtn-blue" data-action="scan-company-url" data-company-id="${cmp.id}" ${scanRep && scanRep.loading ? 'disabled' : ''}>
+            ${scanRep && scanRep.loading ? '🔍 解析中…' : '🔍 このURLから締切を自動取得'}
+          </button>
+        </div>
+
+        ${scanRep ? `
+          <div class="url-scan-report ${scanRep.warn ? 'is-warn' : ''}">
+            ${esc(scanRep.message)}
+          </div>
+        ` : ''}
+
+        <details style="margin-top:10px;" ${scanRep && scanRep.showPasteFallback ? 'open' : ''}>
+          <summary style="font-size:12.5px;font-weight:900;color:var(--indigo-dark);cursor:pointer;">
+            📋 ログインが必要なマイページの場合：ページ本文をコピペして締切・ESを一括抽出
+          </summary>
+          <div class="mt-2">
+            <textarea class="textarea" id="folderPasteExtractText" rows="3" style="min-height:76px;font-size:13px;background:#fff;"
+              placeholder="マイページや募集ページに表示されている締切・説明会・ES設問の文章をそのまま貼り付けてボタンを押すと、全締切と残り日数を自動で登録します…"></textarea>
+            <div class="flex justify-end mt-2">
+              <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="extract-company-pasted-text" data-company-id="${cmp.id}">
+                ✨ 本文から締切・ESを一括反映
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
 
       ${!isMobile ? renderCompanyExcelSectionPC(cmp) : ''}
@@ -1834,8 +2451,10 @@
           <div class="flex items-center gap-2 flex-wrap mb-1">
             <span class="big-countdown ${info.level}" style="font-size:15px;">${esc(info.label)}</span>
             ${ev.isSecretRoute ? '<span class="tag tag-secret">🕵️ 裏ルート</span>' : ''}
+            ${ev.sourceKind === 'url_live' ? '<span class="tag tag-live-url">🌐 URL自動取得</span>' : ''}
+            ${ev.isEstimate ? '<span class="tag tag-estimate">🗓️ 29卒目安</span>' : ''}
             <span class="tag tag-soft">${esc(ev.type)}</span>
-            ${ev.routeSource ? `<span class="tag tag-soft">📍 ${esc(ev.routeSource)}</span>` : ''}
+            ${ev.routeSource && ev.sourceKind !== 'url_live' ? `<span class="tag tag-soft">📍 ${esc(ev.routeSource)}</span>` : ''}
             ${ev.submittedVia === 'swipe' ? '<span class="tag tag-green">👆 スワイプ反映</span>' : ''}
           </div>
           ${!hideCompany && cmp ? `<div style="font-size:13px;font-weight:900;color:var(--blue);">${esc(cmp.name)}</div>` : ''}
@@ -2575,22 +3194,38 @@
   function openAddCompanyModal() {
     openModal(`
       <div class="flex justify-between items-center mb-3">
-        <h2 class="display-h2">📂 志望企業フォルダを作成</h2>
+        <h2 class="display-h2">📂 志望企業を検索・作成（URL・ES自動反映）</h2>
         <button type="button" class="sbtn sbtn-sm" data-action="close-modal">✕</button>
       </div>
       <form id="formAddCompany" class="flex-col gap-3">
-        <div class="field"><label>企業名 *</label><input class="input" name="name" required placeholder="例：トヨタ自動車 / Google" /></div>
+        <div class="field">
+          <label>企業名 *（入力すると公式採用・マイページURL候補が出ます）</label>
+          <input class="input" id="inputAddCompanyName" name="name" required autocomplete="off" placeholder="例：トヨタ自動車 / キーエンス / 三菱商事 / Google" />
+          <div id="modalCompanySuggestBox" class="modal-suggest-list hidden"></div>
+          <div id="modalCompanyAutoBadge" class="parse-status-banner hidden"></div>
+        </div>
         <div class="form-grid">
-          <div class="field"><label>業界</label><input class="input" name="industry" placeholder="例：IT / コンサル / メーカー" /></div>
+          <div class="field"><label>業界</label><input class="input" id="inputAddCompanyIndustry" name="industry" placeholder="例：IT・Web / 総合商社 / メーカー" /></div>
           <div class="field">
             <label>志望度</label>
             <select class="select" name="priority"><option value="S">S（第一志望群）</option><option value="A">A（本命）</option><option value="B">B（併願）</option></select>
           </div>
         </div>
-        <div class="field"><label>採用ページURL（空欄なら公式採用検索リンクを自動生成）</label><input class="input" name="url" placeholder="https://..." /></div>
+        <div class="field">
+          <label>公式採用ページURL（空欄でも作成時にWebから自動検索します）</label>
+          <input class="input mono" id="inputAddCompanyUrl" name="url" placeholder="https://..." />
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>マイページ / エントリーURL（自動入力）</label><input class="input mono" id="inputAddCompanyMypageUrl" name="mypageUrl" placeholder="https://..." /></div>
+          <div class="field"><label>説明会・インターンURL（自動入力）</label><input class="input mono" id="inputAddCompanyEventUrl" name="eventUrl" placeholder="https://..." /></div>
+        </div>
+        <input type="hidden" id="inputAddCompanyMemo" name="memo" value="" />
+        <div style="font-size:12px;font-weight:700;color:var(--blue-dark);background:var(--blue-soft);border-radius:10px;padding:8px 11px;">
+          ✨ 作成すると同時に、公式URLから最新の説明会・ES締切を自動解析し、この企業専用のES雛形（PC版Excel対応）も自動生成します！
+        </div>
         <div class="flex justify-end gap-2">
           <button type="button" class="sbtn" data-action="close-modal">キャンセル</button>
-          <button type="submit" class="sbtn sbtn-blue">作成（+0.20 EXP）</button>
+          <button type="submit" class="sbtn sbtn-blue">⚡ 作成＆URL・ES・締切を自動取得（+0.20 EXP）</button>
         </div>
       </form>
     `);
@@ -2775,10 +3410,13 @@
         </div>
 
         <div class="field">
-          <div class="flex justify-between items-center gap-2 mb-1">
-            <label style="margin:0;">応募・参加URL（貼り付けで即リンク化）</label>
-            <a id="previewEventUrlBtn" class="url-chip url-chip-secret" style="padding:2px 9px;font-size:11.5px;display:${isEdit && normalizeExternalUrl(editEv.url) ? 'inline-flex' : 'none'};"
-              href="${isEdit && normalizeExternalUrl(editEv.url) ? esc(normalizeExternalUrl(editEv.url)) : '#'}" target="_blank" rel="noopener noreferrer">↗ URLを開いて確認</a>
+          <div class="flex justify-between items-center gap-2 flex-wrap mb-1">
+            <label style="margin:0;">応募・参加URL（貼り付けで即リンク化＆自動判定）</label>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button type="button" class="sbtn sbtn-sm sbtn-blue" style="padding:3px 9px;font-size:11.5px;" data-action="fetch-event-url-live">🌐 URL先から締切を自動判定</button>
+              <a id="previewEventUrlBtn" class="url-chip url-chip-secret" style="padding:2px 9px;font-size:11.5px;display:${isEdit && normalizeExternalUrl(editEv.url) ? 'inline-flex' : 'none'};"
+                href="${isEdit && normalizeExternalUrl(editEv.url) ? esc(normalizeExternalUrl(editEv.url)) : '#'}" target="_blank" rel="noopener noreferrer">↗ 開く</a>
+            </div>
           </div>
           <input class="input mono" id="inputEventUrl" name="url" value="${isEdit ? esc(editEv.url || '') : ''}" placeholder="https://forms.gle/... / https://zoom.us/... / 限定マイページURL" />
         </div>
@@ -3401,6 +4039,83 @@
     }
 
     if (action === 'open-add-company') { openAddCompanyModal(); return; }
+    if (action === 'scout-add-catalog') {
+      const catName = actEl.getAttribute('data-catalog-name') || '';
+      if (catName) addCompanyAndAutoPopulate({ name: catName });
+      return;
+    }
+    if (action === 'scout-add-web') {
+      const qName = actEl.getAttribute('data-query') || '';
+      if (qName) addCompanyAndAutoPopulate({ name: qName, keepExactName: true });
+      return;
+    }
+    if (action === 'scout-search-submit') {
+      const inp = document.getElementById('smartCompanySearchInput');
+      const val = inp ? inp.value.trim() : (state.ui.folderSearch || '').trim();
+      if (!val) {
+        showToast('企業名を入力してください', '例：トヨタ / キーエンス / 三菱商事 / 任天堂 など', 'info');
+        if (inp) inp.focus();
+        return;
+      }
+      addCompanyAndAutoPopulate({ name: val });
+      return;
+    }
+    if (action === 'pick-modal-catalog') {
+      const catName = actEl.getAttribute('data-catalog-name') || '';
+      const hit = window.CareerScout ? window.CareerScout.findBestCatalogMatch(catName) : null;
+      if (hit) {
+        const nEl = document.getElementById('inputAddCompanyName');
+        const iEl = document.getElementById('inputAddCompanyIndustry');
+        const uEl = document.getElementById('inputAddCompanyUrl');
+        const mEl = document.getElementById('inputAddCompanyMypageUrl');
+        const eEl = document.getElementById('inputAddCompanyEventUrl');
+        const memoEl = document.getElementById('inputAddCompanyMemo');
+        const box = document.getElementById('modalCompanySuggestBox');
+        const badge = document.getElementById('modalCompanyAutoBadge');
+        if (nEl) nEl.value = hit.name;
+        if (iEl) iEl.value = hit.industry;
+        if (uEl) uEl.value = hit.url || '';
+        if (mEl) mEl.value = hit.mypageUrl || hit.url || '';
+        if (eEl) eEl.value = hit.eventUrl || hit.url || '';
+        if (memoEl) memoEl.value = hit.memo || '';
+        if (box) box.classList.add('hidden');
+        if (badge) {
+          badge.classList.remove('hidden');
+          badge.textContent = `✅ 「${hit.name}」の公式採用・マイページ・説明会URLを自動入力しました！作成するとES・締切も自動反映されます。`;
+        }
+        playUiSound('yes');
+      }
+      return;
+    }
+    if (action === 'scan-company-url') {
+      const cid = actEl.getAttribute('data-company-id');
+      const urlInp = document.getElementById('folderScanUrlInput');
+      runCompanyUrlScan(cid, urlInp ? urlInp.value.trim() : '');
+      return;
+    }
+    if (action === 'extract-company-pasted-text') {
+      const cid = actEl.getAttribute('data-company-id');
+      const ta = document.getElementById('folderPasteExtractText');
+      const urlInp = document.getElementById('folderScanUrlInput');
+      runCompanyPastedTextScan(cid, ta ? ta.value : '', urlInp ? urlInp.value.trim() : '');
+      return;
+    }
+    if (action === 'open-company-es') {
+      const cid = actEl.getAttribute('data-company-id');
+      const cmp = getCompany(cid);
+      if (!cmp) return;
+      const compEs = ensureCompanyStarterKit(cmp);
+      saveState();
+      state.ui.activeTab = 'es';
+      state.ui.selectedEsId = compEs.id;
+      playUiSound('select');
+      render();
+      return;
+    }
+    if (action === 'fetch-event-url-live') {
+      fetchEventUrlLiveIntoModal();
+      return;
+    }
     if (action === 'open-add-event') {
       openAddEventModal({
         presetCompanyId: actEl.getAttribute('data-company-id') || '',
@@ -3564,6 +4279,21 @@
     }
   });
 
+  // Enter-key support on smart search & folder URL scanner
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const t = e.target;
+    if (!t) return;
+    if (t.id === 'smartCompanySearchInput') {
+      e.preventDefault();
+      const val = t.value.trim();
+      if (val) addCompanyAndAutoPopulate({ name: val });
+    } else if (t.id === 'folderScanUrlInput' && state.ui.openFolderId) {
+      e.preventDefault();
+      runCompanyUrlScan(state.ui.openFolderId, t.value.trim());
+    }
+  });
+
   // Auto-parse when pasting URL or invitation text into the event modal
   document.addEventListener('paste', (e) => {
     const t = e.target;
@@ -3593,9 +4323,40 @@
       updateEventUrlPreviewLink();
       return;
     }
+    if (t.id === 'inputAddCompanyName') {
+      const box = document.getElementById('modalCompanySuggestBox');
+      if (box && window.CareerScout) {
+        const val = t.value.trim();
+        const hits = val ? window.CareerScout.searchCatalog(val, 5) : [];
+        if (hits.length) {
+          box.classList.remove('hidden');
+          box.innerHTML = hits.map((h) => `
+            <button type="button" class="modal-suggest-item" data-action="pick-modal-catalog" data-catalog-name="${esc(h.name)}">
+              <div style="min-width:0;">
+                <div style="font-size:14px;font-weight:900;color:var(--ink-black);">${esc(h.name)}</div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--blue-dark);" class="truncate">🌐 ${esc(h.url)}</div>
+              </div>
+              <span class="tag tag-live-url" style="flex-shrink:0;">自動入力</span>
+            </button>
+          `).join('');
+        } else {
+          box.classList.add('hidden');
+          box.innerHTML = '';
+        }
+      }
+      return;
+    }
     if (t.getAttribute('data-action') === 'folder-search') {
       state.ui.folderSearch = t.value;
-      render();
+      const isMob = state.ui.deviceMode === 'mobile';
+      const resBox = document.getElementById('scoutSearchResults');
+      const gridBox = document.getElementById('folderGridContainer');
+      if (resBox && gridBox) {
+        resBox.innerHTML = renderScoutSearchResultsHTML(t.value);
+        gridBox.innerHTML = renderFolderCardsHTML(isMob);
+      } else {
+        render();
+      }
       return;
     }
     if (t.hasAttribute('data-company-url')) {
@@ -3608,6 +4369,20 @@
           const rec = getCompanyRecruitUrl(c);
           link.setAttribute('href', rec.url);
           link.textContent = rec.label;
+        }
+        const scanInp = document.getElementById('folderScanUrlInput');
+        if (scanInp && !scanInp.value.trim()) scanInp.value = c.url;
+      }
+      return;
+    }
+    if (t.hasAttribute('data-company-mypage-url')) {
+      const c = getCompany(t.getAttribute('data-company-mypage-url'));
+      if (c) {
+        c.mypageUrl = t.value.trim();
+        saveState();
+        const link = document.querySelector(`[data-company-mypage-link="${c.id}"]`);
+        if (link && normalizeExternalUrl(c.mypageUrl)) {
+          link.setAttribute('href', normalizeExternalUrl(c.mypageUrl));
         }
       }
       return;
@@ -3751,24 +4526,15 @@
     if (form.id === 'formAddCompany') {
       e.preventDefault();
       const fd = new FormData(form);
-      const cmp = {
-        id: uid('cmp'),
-        name: String(fd.get('name')).trim(),
-        industry: String(fd.get('industry') || '志望業界').trim(),
+      addCompanyAndAutoPopulate({
+        name: String(fd.get('name') || '').trim(),
+        industry: String(fd.get('industry') || '').trim(),
         priority: String(fd.get('priority') || 'A'),
-        stage: '企業研究・締切収集',
-        mypageId: '',
         url: String(fd.get('url') || '').trim(),
-        memo: ''
-      };
-      state.companies.unshift(cmp);
-      state.ui.activeTab = 'folders';
-      state.ui.openFolderId = cmp.id;
-      const reward = rewardPet({ exp: 20, coins: 10, mood: 6, icon: '📂', label: `企業フォルダ「${cmp.name}」を追加` });
-      saveState();
-      closeModal();
-      render();
-      showToast('企業フォルダを作成しました！', `${cmp.name}（${state.pet.name} +${reward.expGain.toFixed(2)} EXP）`, 'gold');
+        mypageUrl: String(fd.get('mypageUrl') || '').trim(),
+        eventUrl: String(fd.get('eventUrl') || '').trim(),
+        memo: String(fd.get('memo') || '').trim()
+      });
       return;
     }
 
