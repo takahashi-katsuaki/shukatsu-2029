@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>キャリパス29｜企業フォルダ・締切スワイプ・2Dぷにキャラ育成（29卒就活）</title>
   <meta name="description" content="志望企業フォルダ、直近締切＆Tinder式スワイプ提出、中央タブの2Dぷにキャラ美少女アイドル育成、Gmailクラウド同期（PC⇔iPhone）を備えた2029年卒向けiPhoneアプリ。" />
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="theme-color" content="#f2f2f7" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="キャリパス29" />
@@ -64,16 +64,10 @@
   <!-- Desktop Main Stage -->
   <main id="desktopStage" class="page-container" tabindex="-1"></main>
 
-  <!-- Native iPhone Full-Screen App Stage (bezel preview on PC, full-bleed native on real iPhone) -->
+  <!-- Native iPhone Full-Screen App Stage (SakuGlass UI: Apple HIG Layout × Sakurai UI) -->
   <section id="mobileStage" class="mobile-stage" aria-label="iPhoneアプリ画面">
     <div class="iphone-bezel">
       <div class="iphone-screen">
-        <div class="ios-statusbar">
-          <span id="iosClock" class="mono">09:41</span>
-          <div class="ios-island" aria-hidden="true"></div>
-          <span>5G 100%</span>
-        </div>
-
         <div id="iosPushBanner" class="ios-push-banner" role="status">
           <div class="push-badge">29卒</div>
           <div style="flex:1;min-width:0;">
@@ -85,31 +79,40 @@
           </div>
         </div>
 
-        <!-- Mobile Top Bar (respects iPhone Safe Area top on real iPhone) -->
-        <div class="mobile-topbar">
-          <div class="mobile-top-left">
-            <span id="mobileModeStripe" class="mobile-mode-stripe" aria-hidden="true"></span>
-            <div style="min-width:0;flex:1;">
-              <div id="mobileTitle" class="mobile-title truncate">ななちゃん（Lv.1）</div>
-              <div id="mobileSub" class="mobile-sub truncate">ES提出や締切厳守で新衣装にランクアップ</div>
+        <!-- Unified Floating Liquid Glass Top Chrome (scroll-under glass blur) -->
+        <div class="mobile-top-chrome">
+          <div class="ios-statusbar">
+            <span id="iosClock" class="mono">09:41</span>
+            <div class="ios-island" aria-hidden="true"></div>
+            <span>5G 100%</span>
+          </div>
+
+          <!-- Mobile Top Bar (respects iPhone Safe Area top on real iPhone) -->
+          <div class="mobile-topbar">
+            <div class="mobile-top-left">
+              <span id="mobileModeStripe" class="mobile-mode-stripe" aria-hidden="true"></span>
+              <div style="min-width:0;flex:1;">
+                <div id="mobileTitle" class="mobile-title truncate">ななちゃん（Lv.1）</div>
+                <div id="mobileSub" class="mobile-sub truncate">ES提出や締切厳守で新衣装にランクアップ</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2" style="flex-shrink:0;">
+              <button id="btnMobileSync" class="mobile-sync-chip" type="button" aria-label="PC⇔iPhone同期">
+                <span class="sync-dot"></span>
+                <span id="mobileSyncChipText">同期</span>
+              </button>
+              <button id="btnMobileProfile" class="mobile-gear-btn" type="button" aria-label="設定">⚙️</button>
             </div>
           </div>
-          <div class="flex items-center gap-2" style="flex-shrink:0;">
-            <button id="btnMobileSync" class="mobile-sync-chip" type="button" aria-label="PC⇔iPhone同期">
-              <span class="sync-dot"></span>
-              <span id="mobileSyncChipText">同期</span>
-            </button>
-            <button id="btnMobileProfile" class="mobile-gear-btn" type="button" aria-label="設定">⚙️</button>
-          </div>
+
+          <!-- Mobile GitHub OTA Update Bar -->
+          <div id="mobileUpdateNotice" class="mobile-ota-bar hidden"></div>
         </div>
 
-        <!-- Mobile GitHub OTA Update Bar -->
-        <div id="mobileUpdateNotice" class="mobile-ota-bar hidden"></div>
-
-        <!-- Main Scroll Body -->
+        <!-- Main Scroll Body (full-bleed scroll underneath Liquid Glass header & pill dock) -->
         <div id="mobileBody" class="mobile-body"></div>
 
-        <!-- Native iPhone 5-Tab Bottom Dock with Elevated Center 2D Puni-Chara -->
+        <!-- Floating Liquid Glass 5-Tab Bottom Pill Dock with Elevated Center 2D Puni-Chara -->
         <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="iPhoneメインタブ"></nav>
       </div>
     </div>
@@ -117,10 +120,10 @@
     <!-- Desktop Preview Companion Panel (hidden automatically on real iPhone!) -->
     <aside class="mobile-companion">
       <div class="sakurai-card card-pad">
-        <div class="sakurai-kicker">IPHONE PREVIEW</div>
-        <h2 class="display-h2" style="margin:6px 0 10px;">iPhone実機でそのまま動く</h2>
-        <p style="margin:0 0 16px;font-size:14.5px;color:var(--ink-body);line-height:1.65;">
-          真ん中の丸いボタンに<strong>2Dぷにキャラ「ななちゃん」</strong>が常駐します。ES提出や締切スワイプをするたびに新衣装へランクアップ！
+        <div class="sakurai-kicker">SAKUGLASS MOBILE UI</div>
+        <h2 class="display-h2" style="margin:6px 0 10px;">Apple HIG × 桜井UI設計</h2>
+        <p style="margin:0 0 16px;font-size:14px;color:var(--ink-body);line-height:1.65;">
+          Apple HIGの<strong>Liquid Glassフローティングバー・余白グルーピング・セーフエリア設計</strong>と、桜井UIの<strong>1画面1テーマ色・ロダン系見出し・中央2Dぷにキャラ</strong>を融合したオリジナルiPhoneデザインです。
         </p>
         <div class="flex-col gap-2">
           <button id="btnSimulateIosPush" class="sbtn sbtn-red w-full" type="button">🔔 iPhone通知をテストする</button>

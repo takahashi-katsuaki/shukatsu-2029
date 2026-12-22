@@ -2208,3 +2208,1102 @@ body.mode-mobile .urgent-ribbon { display: none !important; }
 .modal-suggest-item:last-child { border-bottom: none; }
 .modal-suggest-item:hover { background: var(--blue-soft); }
 
+/* Desktop defaults for newly extracted semantic classes */
+.pet-exp-track {
+  border-color: var(--ink-black);
+  background: #ffffff;
+}
+.folder-card-footer {
+  padding-top: 6px;
+  border-top: 1.5px solid var(--border);
+}
+.swipe-countdown-well {
+  background: var(--bg-soft);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  padding: 11px 14px;
+  text-align: center;
+}
+
+/* =========================================================
+   SAKUGLASS MOBILE UI — ORIGINAL DESIGN SYSTEM
+   Apple Human Interface Guidelines (Layout / Liquid Glass)
+   × Masahiro Sakurai UI Principles (1-Color, Focal Hierarchy, Tactile Joy)
+   Scoped to .iphone-screen & mobile viewport (Desktop stays 100% intact)
+   ========================================================= */
+.iphone-screen {
+  --sg-canvas: #f2f2f7;
+  --sg-surface: rgba(255, 255, 255, 0.96);
+  --sg-well: #f4f5f9;
+  --sg-glass: rgba(255, 255, 255, 0.78);
+  --sg-glass-top: rgba(242, 242, 247, 0.74);
+  --sg-hairline: rgba(15, 23, 42, 0.08);
+  --sg-hairline-strong: rgba(15, 23, 42, 0.13);
+  --sg-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.055);
+  --sg-shadow-elevated: 0 2px 6px rgba(15, 23, 42, 0.05), 0 12px 28px rgba(15, 23, 42, 0.085);
+  --sg-shadow-glass: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.96);
+
+  background-color: var(--sg-canvas);
+  background-image: radial-gradient(
+    ellipse 125% 36% at 50% 0%,
+    color-mix(in srgb, var(--mode-accent) 10%, transparent),
+    transparent 72%
+  );
+  transition: background-image 0.35s ease;
+}
+
+/* Unified Floating Liquid Glass Top Chrome + Scroll Edge Feather */
+.iphone-screen .mobile-top-chrome {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 22;
+  background: var(--sg-glass-top);
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  border-bottom: 0.5px solid var(--sg-hairline);
+}
+
+.iphone-screen .mobile-top-chrome::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: 14px;
+  background: linear-gradient(180deg, rgba(242, 242, 247, 0.52) 0%, rgba(242, 242, 247, 0) 100%);
+  pointer-events: none;
+}
+
+.iphone-screen .ios-statusbar {
+  background: transparent;
+  padding: 10px 22px 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-black);
+}
+
+.iphone-screen .mobile-topbar {
+  background: transparent;
+  border-bottom: none;
+  padding: 6px 16px 10px;
+  gap: 10px;
+}
+
+.iphone-screen .mobile-top-left {
+  gap: 10px;
+}
+
+/* Signature Sakurai Slanted Jewel Accent inside Apple Glass Header */
+.iphone-screen .mobile-mode-stripe {
+  width: 5px;
+  height: 30px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mode-accent) 68%, #ffffff),
+    var(--mode-accent)
+  );
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--mode-accent) 42%, transparent);
+  transform: skewX(-10deg);
+}
+
+.iphone-screen .mobile-title {
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+.iphone-screen .mobile-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(15, 23, 42, 0.56);
+  margin-top: 1px;
+}
+
+/* Liquid Glass Top Utility Controls */
+.iphone-screen .mobile-sync-chip {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-strong);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.iphone-screen .mobile-sync-chip:active {
+  transform: scale(0.95);
+}
+.iphone-screen .mobile-sync-chip.is-synced {
+  background: rgba(236, 253, 245, 0.9);
+  border-color: rgba(5, 150, 105, 0.35);
+  color: var(--green-dark);
+}
+
+.iphone-screen .mobile-gear-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  font-size: 16px;
+  transition: transform 0.12s ease;
+}
+.iphone-screen .mobile-gear-btn:active {
+  transform: scale(0.92);
+}
+
+.iphone-screen .mobile-ota-bar {
+  background: rgba(238, 242, 255, 0.92);
+  border-top: 0.5px solid rgba(79, 70, 229, 0.18);
+  border-bottom: none;
+  padding: 7px 16px;
+}
+
+/* Liquid Glass iOS Push Notification Banner */
+.iphone-screen .ios-push-banner {
+  top: 46px;
+  left: 14px;
+  right: 14px;
+  z-index: 35;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(26px) saturate(200%);
+  -webkit-backdrop-filter: blur(26px) saturate(200%);
+  border: 0.5px solid rgba(255, 255, 255, 0.96);
+  border-radius: 22px;
+  padding: 12px 14px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+
+/* Full-Bleed Scroll Canvas Underneath Floating Liquid Glass Header & Dock */
+.iphone-screen .mobile-body {
+  height: 100%;
+  padding: 106px 16px 116px;
+  scroll-padding-top: 106px;
+  scroll-padding-bottom: 116px;
+  scrollbar-width: none;
+}
+.iphone-screen .mobile-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* Floating Liquid Glass 5-Tab Pill Dock (Apple HIG 2025/2026 × Center 2D Idol Orb) */
+.iphone-screen .mobile-bottom-nav {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 25;
+  background: var(--sg-glass);
+  backdrop-filter: blur(28px) saturate(210%);
+  -webkit-backdrop-filter: blur(28px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 30px;
+  box-shadow: var(--sg-shadow-glass);
+  padding: 5px 6px 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 2px;
+}
+
+.iphone-screen .mobile-tab {
+  border-radius: 22px;
+  min-height: 48px;
+  padding: 5px 2px 4px;
+  gap: 2px;
+  color: rgba(15, 23, 42, 0.56);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+.iphone-screen .mobile-tab:active {
+  transform: scale(0.94);
+}
+.iphone-screen .mobile-tab.active:not(.mobile-tab-center) {
+  background: color-mix(in srgb, var(--tab-color) 13%, transparent);
+  color: var(--tab-color);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-color) 18%, transparent);
+}
+
+.iphone-screen .mobile-tab-icon {
+  font-size: 19px;
+  line-height: 1.1;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.iphone-screen .mobile-tab.active .mobile-tab-icon {
+  transform: translateY(-1px) scale(1.08);
+}
+
+.iphone-screen .mobile-tab-label {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.iphone-screen .mobile-tab-badge {
+  top: 2px;
+  right: 6px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  font-size: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 6px rgba(225, 29, 72, 0.36);
+}
+
+/* Raised Pearl-Glass Center 2D Puni-Chara Focal Orb */
+.iphone-screen .mobile-tab-center {
+  margin-top: -26px;
+  padding: 0;
+  min-height: auto;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+
+.iphone-screen .mobile-pet-orb {
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(155deg, #fff5fa 0%, #ffffff 52%, #ecfdf5 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 8px 20px rgba(219, 39, 119, 0.24),
+    0 0 0 2px rgba(219, 39, 119, 0.62),
+    inset 0 2px 4px rgba(255, 255, 255, 0.95);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.iphone-screen .mobile-tab-center.active .mobile-pet-orb {
+  background: linear-gradient(155deg, #ffffff 0%, #fce7f3 100%);
+  border-color: #ffffff;
+  box-shadow:
+    0 10px 24px rgba(219, 39, 119, 0.38),
+    0 0 0 3px var(--gold),
+    inset 0 2px 4px rgba(255, 255, 255, 0.98);
+  transform: translateY(-2px) scale(1.06);
+}
+
+.iphone-screen .mobile-pet-lvl-pill {
+  top: -6px;
+  right: 1px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(8px);
+  color: #fde047;
+  border: 1.5px solid rgba(255, 255, 255, 0.94);
+  border-radius: 999px;
+  font-size: 9.5px;
+  padding: 1px 6px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24);
+}
+
+.iphone-screen .mobile-pet-label {
+  margin-top: 3px;
+  font-weight: 900;
+  color: rgba(15, 23, 42, 0.72);
+}
+.iphone-screen .mobile-tab-center.active .mobile-pet-label {
+  color: var(--gold);
+}
+
+/* =========================================================
+   SAKUGLASS MOBILE CARDS, SURFACES & GROUPING (HIG)
+   ========================================================= */
+.iphone-screen .sakurai-card,
+.iphone-screen .sakurai-card-strong {
+  background: var(--sg-surface);
+  border: 0.5px solid var(--sg-hairline);
+  border-radius: 22px;
+  box-shadow: var(--sg-shadow-card);
+}
+
+.iphone-screen .sakurai-card-strong {
+  box-shadow: var(--sg-shadow-elevated);
+}
+
+.iphone-screen .card-pad {
+  padding: 16px;
+}
+
+.iphone-screen .card-pad-sm {
+  padding: 12px 14px;
+}
+
+/* Eliminate nested border-inside-border clutter (HIG Grouping Principle) */
+.iphone-screen .sakurai-card .sakurai-card {
+  background: var(--sg-well);
+  border: 0.5px solid rgba(15, 23, 42, 0.06);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.iphone-screen .display-h1 {
+  font-size: 22px;
+  line-height: 1.28;
+}
+.iphone-screen .display-h2 {
+  font-size: 17px;
+  line-height: 1.32;
+}
+.iphone-screen .card-title-lg {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.iphone-screen .sakurai-kicker {
+  border-radius: 999px;
+  border-width: 0.5px;
+  font-size: 10.5px;
+  padding: 3px 10px;
+}
+
+.iphone-screen .tag {
+  border-radius: 999px;
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-width: 0.5px;
+  font-weight: 800;
+}
+
+.iphone-screen .gauge-track {
+  height: 8px;
+  background: rgba(15, 23, 42, 0.08);
+  border: none;
+}
+
+/* =========================================================
+   SAKUGLASS MOBILE BUTTONS & ERGONOMICS (>=44pt Primary CTA)
+   ========================================================= */
+.iphone-screen .sbtn,
+body.mode-mobile .modal-dialog .sbtn {
+  min-height: 44px;
+  padding: 10px 15px;
+  border-radius: 14px;
+  border: 0.5px solid var(--sg-hairline-strong, rgba(15, 23, 42, 0.12));
+  border-bottom-width: 0.5px;
+  background: rgba(15, 23, 42, 0.055);
+  color: var(--ink-black);
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.12s ease, background 0.15s ease;
+}
+
+.iphone-screen .sbtn:not(.sbtn-blue):not(.sbtn-red):not(.sbtn-gold):not(.sbtn-green):not(.sbtn-indigo):not(.sbtn-mode):hover,
+body.mode-mobile .modal-dialog .sbtn:not(.sbtn-blue):not(.sbtn-red):not(.sbtn-gold):not(.sbtn-green):not(.sbtn-indigo):not(.sbtn-mode):hover {
+  background: rgba(15, 23, 42, 0.09);
+}
+
+.iphone-screen .sbtn:active,
+body.mode-mobile .modal-dialog .sbtn:active {
+  transform: scale(0.965) translateY(1px);
+  border-bottom-width: 0.5px;
+  filter: brightness(0.95);
+}
+
+.iphone-screen .sbtn-sm,
+body.mode-mobile .modal-dialog .sbtn-sm {
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  border-width: 0.5px;
+  border-bottom-width: 0.5px;
+}
+
+.iphone-screen .sbtn-blue,
+.iphone-screen .sbtn-blue:hover,
+body.mode-mobile .modal-dialog .sbtn-blue,
+body.mode-mobile .modal-dialog .sbtn-blue:hover {
+  background: linear-gradient(180deg, #2575ec 0%, #1565d8 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(21, 101, 216, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.iphone-screen .sbtn-red,
+.iphone-screen .sbtn-red:hover,
+body.mode-mobile .modal-dialog .sbtn-red,
+body.mode-mobile .modal-dialog .sbtn-red:hover {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.iphone-screen .sbtn-gold,
+.iphone-screen .sbtn-gold:hover,
+body.mode-mobile .modal-dialog .sbtn-gold,
+body.mode-mobile .modal-dialog .sbtn-gold:hover {
+  background: linear-gradient(180deg, #f43f94 0%, #db2777 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(219, 39, 119, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.iphone-screen .sbtn-green,
+.iphone-screen .sbtn-green:hover,
+body.mode-mobile .modal-dialog .sbtn-green,
+body.mode-mobile .modal-dialog .sbtn-green:hover {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(5, 150, 105, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.iphone-screen .sbtn-indigo,
+.iphone-screen .sbtn-indigo:hover,
+body.mode-mobile .modal-dialog .sbtn-indigo,
+body.mode-mobile .modal-dialog .sbtn-indigo:hover {
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.iphone-screen .sbtn-mode,
+.iphone-screen .sbtn-mode:hover,
+body.mode-mobile .modal-dialog .sbtn-mode,
+body.mode-mobile .modal-dialog .sbtn-mode:hover {
+  background: var(--mode-accent);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--mode-accent) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+.iphone-screen .sbtn-blue:hover,
+.iphone-screen .sbtn-red:hover,
+.iphone-screen .sbtn-gold:hover,
+.iphone-screen .sbtn-green:hover,
+.iphone-screen .sbtn-indigo:hover,
+.iphone-screen .sbtn-mode:hover {
+  filter: brightness(1.05);
+}
+.iphone-screen .sbtn-ghost,
+body.mode-mobile .modal-dialog .sbtn-ghost {
+  background: rgba(255, 255, 255, 0.78);
+  border: 0.5px solid rgba(15, 23, 42, 0.12);
+  color: var(--ink-body);
+  box-shadow: none;
+}
+
+.iphone-screen .google-login-btn,
+body.mode-mobile .modal-dialog .google-login-btn {
+  border: 0.5px solid rgba(15, 23, 42, 0.14);
+  border-bottom-width: 0.5px;
+  border-radius: 16px;
+  min-height: 48px;
+  font-size: 15px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+.iphone-screen .google-login-btn:active,
+body.mode-mobile .modal-dialog .google-login-btn:active {
+  transform: scale(0.975);
+  border-bottom-width: 0.5px;
+}
+
+.iphone-screen .url-chip {
+  border-radius: 999px;
+  border-width: 0.5px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* Inputs inside SakuGlass Mobile & Mobile Bottom Sheet */
+.iphone-screen .input,
+.iphone-screen .select,
+.iphone-screen .textarea,
+body.mode-mobile .modal-dialog .input,
+body.mode-mobile .modal-dialog .select,
+body.mode-mobile .modal-dialog .textarea {
+  background: #f4f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  border-radius: 13px;
+  padding: 10px 13px;
+  font-size: 15px;
+  min-height: 44px;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.iphone-screen .input:focus,
+.iphone-screen .select:focus,
+.iphone-screen .textarea:focus,
+body.mode-mobile .modal-dialog .input:focus,
+body.mode-mobile .modal-dialog .select:focus,
+body.mode-mobile .modal-dialog .textarea:focus {
+  background: #ffffff;
+  border-color: var(--mode-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mode-accent) 16%, transparent);
+}
+
+/* =========================================================
+   SAKUGLASS TAB 1: COMPANY FOLDERS & HORIZONTAL CHIPS
+   ========================================================= */
+.iphone-screen .scout-search-panel {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.98) 0%, rgba(239, 246, 255, 0.92) 100%);
+  border: 0.5px solid rgba(21, 101, 216, 0.16);
+  border-radius: 22px;
+  padding: 15px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.04), 0 10px 26px rgba(21, 101, 216, 0.07);
+}
+
+.iphone-screen .scout-search-row {
+  flex-direction: column;
+  gap: 8px;
+}
+.iphone-screen .scout-search-row .input {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.13);
+  border-radius: 14px;
+  font-size: 14.5px;
+  min-width: 0;
+  width: 100%;
+}
+.iphone-screen .scout-search-row .sbtn {
+  width: 100%;
+}
+
+/* Apple HIG Scrollable Strip with Partial Offscreen Peek Hint */
+.iphone-screen .scout-popular-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 2px 2px 4px;
+  margin: 10px -2px 0;
+  gap: 7px;
+}
+.iphone-screen .scout-popular-chips::-webkit-scrollbar {
+  display: none;
+}
+.iphone-screen .scout-popular-chips > span {
+  flex-shrink: 0;
+}
+.iphone-screen .quick-chip {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.94);
+  border: 0.5px solid rgba(15, 23, 42, 0.11);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.iphone-screen .scout-candidate-card {
+  border: 0.5px solid rgba(15, 23, 42, 0.10);
+  border-radius: 16px;
+  padding: 12px 13px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.iphone-screen .folder-grid {
+  grid-template-columns: 1fr;
+  gap: 13px;
+}
+
+.iphone-screen .folder-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--sg-surface);
+  border: 0.5px solid var(--sg-hairline);
+  border-top: none;
+  border-radius: 22px;
+  padding: 17px 16px 14px;
+  box-shadow: var(--sg-shadow-card);
+  gap: 11px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.iphone-screen .folder-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--blue) 0%, #38bdf8 100%);
+}
+.iphone-screen .folder-card.has-urgent::before {
+  background: linear-gradient(90deg, var(--red) 0%, #fb7185 100%);
+}
+.iphone-screen .folder-card:hover {
+  transform: none;
+  border-color: var(--sg-hairline-strong);
+}
+.iphone-screen .folder-card:active {
+  transform: scale(0.985);
+}
+
+.iphone-screen .folder-card-footer {
+  padding-top: 10px;
+  border-top: 0.5px solid var(--sg-hairline);
+}
+
+.iphone-screen .url-scanner-card {
+  background: linear-gradient(155deg, rgba(240, 249, 255, 0.96) 0%, rgba(236, 253, 245, 0.94) 100%);
+  border: 0.5px solid rgba(21, 101, 216, 0.18);
+  border-radius: 20px;
+  padding: 15px;
+  box-shadow: var(--sg-shadow-card);
+}
+.iphone-screen .url-scan-report {
+  border: 0.5px solid rgba(5, 150, 105, 0.28);
+  border-radius: 14px;
+}
+.iphone-screen .url-scan-report.is-warn {
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+/* =========================================================
+   SAKUGLASS TAB 2: iOS SEGMENT, TINDER SWIPE & DEADLINE ROWS
+   ========================================================= */
+.iphone-screen .sakurai-segment {
+  background: rgba(118, 118, 128, 0.13);
+  border: none;
+  border-radius: 15px;
+  padding: 3px;
+  gap: 3px;
+  margin-bottom: 14px;
+}
+
+.iphone-screen .seg-btn {
+  border-radius: 12px;
+  padding: 9px 10px;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 800;
+  color: rgba(15, 23, 42, 0.62);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.iphone-screen .seg-btn.active {
+  background: #ffffff;
+  color: var(--red);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.iphone-screen .swipe-stack {
+  height: 318px;
+}
+
+.iphone-screen .swipe-card {
+  background: #ffffff;
+  border: 0.5px solid rgba(15, 23, 42, 0.09);
+  border-radius: 26px;
+  padding: 18px 18px 15px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.11), 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.iphone-screen .swipe-countdown-well {
+  background: var(--sg-well);
+  border: 0.5px solid rgba(15, 23, 42, 0.06);
+  border-radius: 18px;
+  padding: 12px 14px;
+}
+
+.iphone-screen .swipe-controls {
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.iphone-screen .swipe-round-btn {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-bottom-width: 1px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.iphone-screen .swipe-round-btn:active {
+  transform: scale(0.92);
+  border-bottom-width: 1px;
+}
+.iphone-screen .swipe-btn-no {
+  width: 64px;
+  height: 64px;
+  color: var(--red);
+  box-shadow: 0 8px 20px rgba(225, 29, 72, 0.18), inset 0 0 0 1.5px rgba(225, 29, 72, 0.18);
+}
+.iphone-screen .swipe-btn-undo {
+  width: 48px;
+  height: 48px;
+  color: var(--gold-dark);
+}
+.iphone-screen .swipe-btn-yes {
+  width: 64px;
+  height: 64px;
+  color: var(--green);
+  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.20), inset 0 0 0 1.5px rgba(5, 150, 105, 0.20);
+}
+
+.iphone-screen .deadline-row {
+  background: var(--sg-surface);
+  border: 0.5px solid var(--sg-hairline);
+  border-left: 4px solid var(--ink-black);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+.iphone-screen .deadline-row.level-urgent {
+  border-color: rgba(225, 29, 72, 0.16);
+  border-left-color: var(--red);
+  background: #fff9fa;
+}
+.iphone-screen .deadline-row.is-done {
+  border-color: rgba(5, 150, 105, 0.18);
+  border-left-color: var(--green);
+  background: #f2fdf8;
+}
+.iphone-screen .deadline-row.is-secret-route:not(.is-done):not(.level-urgent) {
+  border-color: rgba(109, 40, 217, 0.18);
+  border-left-color: #6d28d9;
+  background: #faf7ff;
+}
+
+.iphone-screen .big-countdown {
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.iphone-screen .big-countdown.soon {
+  border-width: 1px;
+}
+
+.iphone-screen .event-note-box {
+  border-width: 1px;
+  border-radius: 11px;
+}
+
+/* =========================================================
+   SAKUGLASS TAB 3: CENTER 2D PUNI-CHARA IDOL STAGE & SELF-ANALYSIS
+   ========================================================= */
+.iphone-screen .pet-stage-shell {
+  background: var(--sg-surface);
+  border: 0.5px solid var(--sg-hairline);
+  border-radius: 26px;
+  padding: 14px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 12px 28px rgba(219, 39, 119, 0.085);
+}
+
+.iphone-screen .pet-lcd-screen {
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  min-height: 278px;
+  padding: 13px 12px 15px;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9), 0 4px 16px rgba(219, 39, 119, 0.08);
+}
+
+.iphone-screen .pet-lcd-pill {
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 0.5px solid rgba(255, 255, 255, 0.94);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.iphone-screen .pet-speech-bubble {
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 0.5px solid rgba(255, 255, 255, 0.98);
+  border-radius: 16px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
+}
+
+.iphone-screen .pet-creature-btn {
+  width: 192px;
+  height: 186px;
+}
+.iphone-screen .puni-sprite-wrap {
+  width: 182px;
+  height: 182px;
+}
+.iphone-screen .puni-body-img {
+  width: 176px;
+  height: 176px;
+}
+
+.iphone-screen .pet-exp-track {
+  height: 10px !important;
+  background: rgba(255, 255, 255, 0.78);
+  border: 0.5px solid rgba(15, 23, 42, 0.10);
+}
+
+.iphone-screen .pet-stats-row {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.iphone-screen .pet-stat-box {
+  background: var(--sg-well);
+  border: none;
+  border-radius: 15px;
+  padding: 10px 6px;
+}
+.iphone-screen .pet-stat-val {
+  font-size: 15.5px;
+}
+
+/* Horizontal Scrollable Sub-Tabs Pill Strip (Apple HIG Compact Navigation) */
+.iphone-screen .pet-subtabs-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 6px;
+  padding-bottom: 2px;
+  margin-left: -2px;
+  margin-right: -2px;
+}
+.iphone-screen .pet-subtabs-strip::-webkit-scrollbar {
+  display: none;
+}
+.iphone-screen .pet-subtabs-strip .sbtn {
+  flex-shrink: 0;
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+}
+
+.iphone-screen .analysis-cat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.iphone-screen .analysis-cat-strip .sbtn {
+  min-height: 34px;
+  padding: 6px 4px;
+  font-size: 11.5px;
+  border-radius: 11px;
+}
+
+.iphone-screen .analysis-partner-box {
+  border: 0.5px solid rgba(219, 39, 119, 0.18);
+  border-radius: 16px;
+  padding: 12px;
+}
+.iphone-screen .analysis-partner-avatar {
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 3px 10px rgba(219, 39, 119, 0.18);
+}
+.iphone-screen .analysis-essay-box {
+  background: var(--sg-well);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  border-radius: 15px;
+  font-size: 14px;
+}
+
+.iphone-screen .mission-item {
+  background: var(--sg-well);
+  border: 0.5px solid rgba(15, 23, 42, 0.06);
+  border-left: 4px solid var(--gold);
+  border-radius: 16px;
+  padding: 12px 13px;
+}
+.iphone-screen .mission-reward {
+  border-width: 0.5px;
+  border-radius: 999px;
+}
+
+.iphone-screen .shop-tile,
+.iphone-screen .dex-card {
+  background: var(--sg-well);
+  border: 0.5px solid rgba(15, 23, 42, 0.08);
+  border-bottom-width: 0.5px;
+  border-radius: 16px;
+}
+.iphone-screen .shop-tile.is-equipped,
+.iphone-screen .dex-card.is-current {
+  border: 1.5px solid var(--gold);
+  background: var(--gold-soft);
+}
+
+.iphone-screen .palette-chip {
+  border-radius: 999px;
+  border-width: 1px;
+}
+.iphone-screen .palette-swatch {
+  border-width: 1px;
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+/* =========================================================
+   SAKUGLASS TAB 5: CLEAN COMPACT iOS CALENDAR GRID
+   ========================================================= */
+.iphone-screen .cal-cell {
+  min-height: 52px;
+  border: 0.5px solid rgba(15, 23, 42, 0.08);
+  border-radius: 10px;
+}
+.iphone-screen .cal-cell.today {
+  border: 1.5px solid var(--indigo);
+}
+
+/* =========================================================
+   SAKUGLASS iOS BOTTOM SHEET MODALS & MOBILE TOASTS
+   ========================================================= */
+@keyframes sgSheetUp {
+  0% { transform: translateY(42px); opacity: 0.4; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+body.mode-mobile .modal-backdrop {
+  align-items: end;
+  justify-items: center;
+  padding: 0;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+body.mode-mobile .modal-dialog {
+  max-width: 440px;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 28px 28px 0 0;
+  padding: 12px 18px calc(22px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.22);
+  max-height: 88dvh;
+  animation: sgSheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.mode-mobile .modal-dialog::before {
+  content: "";
+  display: block;
+  width: 38px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.18);
+  margin: 0 auto 14px;
+}
+
+body.mode-mobile .modal-dialog .sakurai-card {
+  background: #f4f5f9;
+  border: 0.5px solid rgba(15, 23, 42, 0.08);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+body.mode-mobile .modal-dialog .secret-paste-box {
+  border: 1px solid rgba(79, 70, 229, 0.26);
+  border-radius: 16px;
+}
+
+body.mode-mobile .modal-dialog .secret-toggle-card {
+  border: 1px solid rgba(109, 40, 217, 0.25);
+  border-radius: 14px;
+}
+
+body.mode-mobile .modal-dialog .sync-details {
+  border-width: 1px;
+  border-radius: 16px;
+}
+
+body.mode-mobile .modal-dialog .modal-suggest-list {
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 14px;
+}
+
+/* Native iOS Switch inside Mobile Bottom Sheets */
+body.mode-mobile .modal-dialog .switch {
+  width: 51px;
+  height: 31px;
+}
+body.mode-mobile .modal-dialog .switch-slider {
+  background: #e5e5ea;
+  border: none;
+  box-shadow: inset 0 0 0 0.5px rgba(15, 23, 42, 0.08);
+}
+body.mode-mobile .modal-dialog .switch-slider::before {
+  width: 27px;
+  height: 27px;
+  left: 2px;
+  bottom: 2px;
+  border: none;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+}
+body.mode-mobile .modal-dialog .switch input:checked + .switch-slider {
+  background: #34c759;
+}
+body.mode-mobile .modal-dialog .switch input:checked + .switch-slider::before {
+  transform: translateX(20px);
+}
+
+.iphone-screen .pet-actions-row .sbtn {
+  font-size: 13px;
+  padding: 10px 8px;
+  white-space: nowrap;
+}
+.iphone-screen .pet-stage-shell > .sbtn {
+  font-size: 13px;
+  white-space: nowrap;
+}
+body.font-large .iphone-screen .pet-actions-row .sbtn,
+body.font-large .iphone-screen .pet-stage-shell > .sbtn {
+  white-space: normal;
+}
+
+body.mode-mobile .toast {
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 0.5px solid rgba(255, 255, 255, 0.96);
+  border-left: 5px solid var(--green);
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+body.mode-mobile .toast.urgent { border-left-color: var(--red); }
+body.mode-mobile .toast.info { border-left-color: var(--indigo); }
+body.mode-mobile .toast.gold { border-left-color: var(--gold); }
+
+body.mode-mobile .evo-dialog {
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  border-radius: 28px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+}
+
+/* Dynamic Type Adaptability on Mobile (HIG Dynamic Type Scaling) */
+body.font-large .iphone-screen .mobile-title { font-size: 20px; }
+body.font-large .iphone-screen .mobile-sub { font-size: 12.5px; }
+body.font-large .iphone-screen .mobile-body { padding-top: 116px; }
+body.font-large .iphone-screen .display-h1 { font-size: 24px; }
+body.font-large .iphone-screen .display-h2 { font-size: 19px; }
+body.font-large .iphone-screen .card-title-lg { font-size: 19px; }
+body.font-large .iphone-screen .pet-actions-row { grid-template-columns: 1fr; }
+
+/* Real iPhone Fullscreen Safe-Area Overrides (<= 768px) */
+@media (max-width: 768px) {
+  body.mode-mobile .iphone-bezel {
+    background: #f2f2f7;
+  }
+  body.mode-mobile .mobile-top-chrome {
+    padding-top: env(safe-area-inset-top);
+  }
+  body.mode-mobile .mobile-topbar {
+    padding: 8px 16px 10px;
+  }
+  body.mode-mobile .mobile-body {
+    padding: calc(74px + env(safe-area-inset-top)) 16px calc(114px + env(safe-area-inset-bottom));
+    scroll-padding-top: calc(74px + env(safe-area-inset-top));
+    scroll-padding-bottom: calc(114px + env(safe-area-inset-bottom));
+  }
+  body.font-large.mode-mobile .mobile-body {
+    padding-top: calc(84px + env(safe-area-inset-top));
+  }
+  body.mode-mobile .ios-push-banner {
+    top: calc(10px + env(safe-area-inset-top));
+  }
+  body.mode-mobile .toast-stack {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  body.mode-mobile .modal-dialog {
+    max-width: 100%;
+  }
+}

@@ -1715,7 +1715,7 @@
               <span class="pixel-font">EXP ${petInfo.inLevel.toFixed(2)} / ${petInfo.perLevel.toFixed(2)}</span>
               <span style="color:var(--gold-dark);">Lv.${petInfo.level + 1}まで ${petInfo.pct.toFixed(2)}%</span>
             </div>
-            <div class="gauge-track" style="height:14px;border-color:var(--ink-black);background:#fff;">
+            <div class="gauge-track pet-exp-track" style="height:14px;">
               <div class="gauge-fill" style="width:${Math.max(2, petInfo.pct)}%;background:linear-gradient(90deg,#ec4899,#f59e0b);"></div>
             </div>
           </div>
@@ -1747,14 +1747,14 @@
 
         <button type="button" class="sbtn sbtn-indigo w-full mt-2" data-action="pet-random-evolve"
           data-help="10種の衣装×8色×12オーラ×256称号からランダム生成し、永遠に新しい姿へ進化できます">
-          🎲 ランダム進化・新バリエーション生成 (15🪙)
+          🎲 ランダム進化・新姿生成 (15🪙)
         </button>
       </div>
     `;
 
     // Right / Lower interactive subpanel
     const subTabsHtml = `
-      <div class="flex gap-1 flex-wrap mb-3">
+      <div class="flex gap-1 flex-wrap mb-3 pet-subtabs-strip">
         ${[
           ['analysis', '🔮 自己分析'],
           ['missions', '🎯 ごほうび'],
@@ -1776,7 +1776,7 @@
         <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin-bottom:8px;">
           ✨ ${esc(state.pet.name)}があなたの企業フォルダ・締切実績・ESを分析して文章を作成します
         </div>
-        <div class="flex gap-1 flex-wrap mb-2">
+        <div class="flex gap-1 flex-wrap mb-2 analysis-cat-strip">
           ${[
             ['pr', '自己PR'],
             ['axis', '就活の軸'],
@@ -2123,7 +2123,7 @@
             ${nextEv ? `次：${nextEv.isSecretRoute ? '🕵️ ' : ''}${esc(nextEv.title)}（${formatDateJP(nextEv.dateTime)}）` : '未提出の締切はありません'}
           </div>
 
-          <div class="flex items-center justify-between gap-2 flex-wrap" style="padding-top:6px;border-top:1.5px solid var(--border);">
+          <div class="flex items-center justify-between gap-2 flex-wrap folder-card-footer">
             <div class="flex items-center gap-1 flex-wrap">
               <a class="url-chip" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
                 ${esc(rec.label)}
@@ -2502,7 +2502,7 @@
         ${ev.note ? `<div class="event-note-box truncate" style="margin-top:6px;">📝 ${esc(ev.note)}</div>` : ''}
       </div>
 
-      <div style="background:var(--bg-soft);border:2px solid var(--border);border-radius:16px;padding:11px 14px;text-align:center;">
+      <div class="swipe-countdown-well">
         <div style="font-size:12px;font-weight:800;color:var(--ink-muted);">締切までの残り時間</div>
         <div class="display-h1" style="font-size:26px;color:${info.level === 'urgent' ? 'var(--red)' : 'var(--ink-black)'};margin-top:2px;">${esc(info.label)}</div>
         <div style="font-size:14px;font-weight:900;color:var(--ink-body);margin-top:2px;">📅 ${formatDateJP(ev.dateTime)}</div>
@@ -3024,7 +3024,7 @@
             <span class="mobile-pet-orb">
               ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
             </span>
-            <span style="margin-top:2px;color:${act ? t.color : 'var(--ink-black)'};">${esc(state.pet.name || t.label)}</span>
+            <span class="mobile-tab-label mobile-pet-label">${esc(state.pet.name || t.label)}</span>
           </button>
         `;
       }
@@ -3032,8 +3032,8 @@
       return `
         <button type="button" class="mobile-tab ${act ? 'active' : ''}" data-tab="${t.id}" style="--tab-color:${t.color};">
           ${badge}
-          <span style="font-size:20px;line-height:1.1;">${t.icon}</span>
-          <span>${esc(t.label)}</span>
+          <span class="mobile-tab-icon">${t.icon}</span>
+          <span class="mobile-tab-label">${esc(t.label)}</span>
         </button>
       `;
     }).join('');
@@ -3168,9 +3168,9 @@
 
         <div class="sakurai-card card-pad-sm">
           <div style="font-size:15px;font-weight:900;margin-bottom:6px;">✨ 育成キャラの名前を変える</div>
-          <div class="flex gap-2">
-            <input class="input" id="inputPetName" value="${esc(state.pet.name)}" maxlength="12" />
-            <button type="button" class="sbtn sbtn-sm sbtn-gold" data-action="save-pet-name">変更</button>
+          <div class="flex gap-2 items-center">
+            <input class="input" id="inputPetName" style="flex:1;min-width:0;" value="${esc(state.pet.name)}" maxlength="12" />
+            <button type="button" class="sbtn sbtn-sm sbtn-gold" style="flex-shrink:0;white-space:nowrap;min-width:64px;" data-action="save-pet-name">変更</button>
           </div>
         </div>
 
@@ -3595,6 +3595,8 @@
       if (state.ui.activeTab !== 'folders') state.ui.openFolderId = null;
       saveState({ skipCloudPush: true, keepTimestamp: true });
       render();
+      const mb = document.getElementById('mobileBody');
+      if (mb) mb.scrollTop = 0;
       return;
     }
 
