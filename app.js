@@ -17,14 +17,6 @@
 
   const TABS = [
     {
-      id: 'folders',
-      label: 'フォルダ',
-      pcLabel: '企業フォルダ',
-      icon: '📂',
-      color: '#1565d8',
-      help: '志望する会社ごとの箱を開いて、夏インターンや説明会の締切をまとめて見ます'
-    },
-    {
       id: 'pet',
       label: 'ななちゃん',
       pcLabel: 'ななちゃん育成',
@@ -32,6 +24,14 @@
       color: '#db2777',
       isCenter: true,
       help: 'ES提出や締切を守るたびに新衣装へランクアップする2Dぷにキャラのお部屋です'
+    },
+    {
+      id: 'folders',
+      label: 'フォルダ',
+      pcLabel: '企業フォルダ',
+      icon: '📂',
+      color: '#1565d8',
+      help: '志望する会社ごとの箱を開いて、夏インターンや説明会の締切をまとめて見ます'
     },
     {
       id: 'swipe',
@@ -1198,13 +1198,40 @@
     return getPendingEventsSortedAsc().filter((e) => !skipped.has(e.id));
   }
 
+  let mobileToastTimer = null;
+
   // ---------- Toasts & Evolution Fanfare ----------
-  function showToast(title, body, variant = 'ok') {
+  function showToast(title, body, variant = 'ok', opts = {}) {
     const stack = document.getElementById('toastStack');
     if (!stack) return;
+    const isMob = state.ui.deviceMode === 'mobile';
+    const icon = variant === 'urgent' ? '🚨' : variant === 'gold' ? '✨' : variant === 'info' ? '☁️' : '✅';
     const el = document.createElement('div');
     el.className = `toast ${variant}`;
-    const icon = variant === 'urgent' ? '🚨' : variant === 'gold' ? '✨' : variant === 'info' ? '☁️' : '✅';
+
+    if (isMob) {
+      if (mobileToastTimer) {
+        clearTimeout(mobileToastTimer);
+        mobileToastTimer = null;
+      }
+      stack.innerHTML = '';
+      const compact = String(opts.compactText || title).trim();
+      const hasLeadIcon = /^[✨✅🚨☁️🎉🕵️🍰📋🌐📊🔥✍️]/.test(compact);
+      el.classList.add('toast-single-row');
+      el.innerHTML = `
+        ${hasLeadIcon ? '' : `<span class="toast-ic" aria-hidden="true">${icon}</span>`}
+        <span class="toast-line">${esc(compact)}</span>
+      `;
+      stack.appendChild(el);
+      const stay = opts.duration || 1800;
+      mobileToastTimer = setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => { if (el.parentNode) el.remove(); }, 220);
+      }, stay);
+      return;
+    }
+
     el.innerHTML = `
       <div style="font-size:20px;line-height:1.1;">${icon}</div>
       <div style="flex:1;min-width:0;">
@@ -1532,7 +1559,8 @@
       showToast(
         `✅ 提出済 → フォルダ反映 ＆ ${state.pet.name} +${reward.expGain.toFixed(2)} EXP！`,
         `${cmp ? `「${cmp.name}」` : ''}に反映${wasOnTime ? '（⏰期限厳守ボーナス付・🪙+20）' : '（🪙+20）'}`,
-        'gold'
+        'gold',
+        { compactText: `提出済 ✓ ${cmp ? sgShortName(cmp.name) : ''} +${reward.expGain.toFixed(2)} EXP`, duration: 1500 }
       );
     } else {
       if (!state.swipeSession.skippedIds.includes(eventId)) {
@@ -1540,7 +1568,7 @@
       }
       state.swipeSession.history.unshift({ eventId, decision: 'pending', time: new Date().toISOString() });
       playUiSound('no');
-      showToast('未提出として保留', `「${ev.title}」は未提出のまま残しました`, 'info');
+      showToast('未提出として保留', `「${ev.title}」は未提出のまま残しました`, 'info', { compactText: '未提出に保留', duration: 1300 });
     }
 
     saveState();
@@ -3495,12 +3523,13 @@
 
     const dockBtn = (t) => {
       const act = tab === t.id || (t.id === 'folders' && tab === 'es');
-      if (t.isCenter) {
+      if (t.id === 'pet') {
         return `
-          <button type="button" class="mobile-tab mobile-tab-center ${act ? 'active' : ''}" data-tab="pet" aria-label="${esc(state.pet.name || t.label)}" style="--tab-color:${t.color};">
-            <span class="mobile-pet-orb">
+          <button type="button" class="mobile-tab ${act ? 'active' : ''}" data-tab="pet" style="--tab-color:${t.color};">
+            <span class="mobile-tab-pet-avatar">
               ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
             </span>
+            <span class="mobile-tab-label">${esc(state.pet.name || t.label)}</span>
           </button>`;
       }
       const badge = t.id === 'swipe' && pendingCount > 0 ? `<span class="mobile-tab-badge">${pendingCount}</span>` : '';
@@ -3511,13 +3540,8 @@
           <span class="mobile-tab-label">${esc(t.label)}</span>
         </button>`;
     };
-    const mainTabs = TABS.filter((t) => t.id !== 'settings');
-    const settingsTab = TABS.find((t) => t.id === 'settings');
     const nav = document.getElementById('mobileBottomNav');
-    nav.innerHTML = `
-      <div class="mobile-dock-pill">${mainTabs.map(dockBtn).join('')}</div>
-      <button type="button" class="mobile-dock-settings ${tab === 'settings' ? 'active' : ''}" data-tab="settings" aria-label="設定" style="--tab-color:${settingsTab.color};">${settingsTab.icon}</button>
-    `;
+    nav.innerHTML = `<div class="mobile-dock-pill">${TABS.map(dockBtn).join('')}</div>`;
   }
 
   // =========================================================
