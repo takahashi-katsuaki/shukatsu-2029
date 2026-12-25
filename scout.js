@@ -1317,6 +1317,83 @@
     ];
   }
 
+  /* ===== SakuGlass v2.0: ブランドビジュアル (ロゴ透かし用) ===== */
+  const COMPANY_BRAND_META = {
+    'トヨタ': { domain: 'toyota.jp', color: '#EB0A1E', mono: 'T' },
+    'ソニー': { domain: 'sony.com', color: '#111111', mono: 'S' },
+    'ホンダ': { domain: 'honda.co.jp', color: '#CC0000', mono: 'H' },
+    '日産': { domain: 'nissan-global.com', color: '#C3002F', mono: 'N' },
+    'デンソー': { domain: 'denso.com', color: '#DC0032', mono: 'D' },
+    'パナソニック': { domain: 'panasonic.com', color: '#0041C0', mono: 'P' },
+    '日立': { domain: 'hitachi.co.jp', color: '#E60012', mono: 'H' },
+    '三菱電機': { domain: 'mitsubishielectric.co.jp', color: '#E60012', mono: 'M' },
+    '三菱重工': { domain: 'mhi.com', color: '#C8102E', mono: 'M' },
+    '川崎重工': { domain: 'khi.co.jp', color: '#C8102E', mono: 'K' },
+    'IHI': { domain: 'ihi.co.jp', color: '#0B3C8C', mono: 'I' },
+    'スバル': { domain: 'subaru.co.jp', color: '#0033A0', mono: 'S' },
+    'マツダ': { domain: 'mazda.com', color: '#101010', mono: 'M' },
+    'スズキ': { domain: 'suzuki.co.jp', color: '#E60012', mono: 'S' },
+    'ヤマハ発動機': { domain: 'global.yamaha-motor.com', color: '#C8102E', mono: 'Y' },
+    'アイシン': { domain: 'aisin.com', color: '#0072BC', mono: 'A' },
+    'ダイキン': { domain: 'daikin.co.jp', color: '#00A0E9', mono: 'D' },
+    'キヤノン': { domain: 'canon.jp', color: '#CC0000', mono: 'C' },
+    'リコー': { domain: 'jp.ricoh.com', color: '#E60012', mono: 'R' },
+    '富士通': { domain: 'fujitsu.com', color: '#E60012', mono: 'F' },
+    'NTTデータ': { domain: 'nttdata.com', color: '#0072BC', mono: 'N' },
+    'NEC': { domain: 'nec.com', color: '#1E50A2', mono: 'N' },
+    'トヨタ自動車': { domain: 'toyota.jp', color: '#EB0A1E', mono: 'T' },
+    'メルカリ': { domain: 'mercari.com', color: '#4DC9FF', mono: 'M' },
+    '野村総合研究所': { domain: 'nri.com', color: '#004098', mono: 'NRI' },
+    'NRI': { domain: 'nri.com', color: '#004098', mono: 'NRI' },
+    '任天堂': { domain: 'nintendo.co.jp', color: '#E60012', mono: 'N' },
+    'キーエンス': { domain: 'keyence.co.jp', color: '#CC0000', mono: 'K' },
+    '三菱商事': { domain: 'mitsubishicorp.com', color: '#C8102E', mono: 'M' },
+    'サントリー': { domain: 'suntory.co.jp', color: '#008ED6', mono: 'S' },
+    '三菱UFJ': { domain: 'bk.mufg.jp', color: '#E60012', mono: 'M' },
+    'Google': { domain: 'google.com', color: '#4285F4', mono: 'G' },
+    'Apple': { domain: 'apple.com', color: '#111111', mono: 'A' },
+    'Amazon': { domain: 'amazon.co.jp', color: '#FF9900', mono: 'A' },
+    'Microsoft': { domain: 'microsoft.com', color: '#0078D4', mono: 'M' },
+    'リクルート': { domain: 'recruit.co.jp', color: '#0B3FA8', mono: 'R' },
+    'サイバーエージェント': { domain: 'cyberagent.co.jp', color: '#1A1A1A', mono: 'C' },
+    'ソフトバンク': { domain: 'softbank.jp', color: '#6E7B83', mono: 'S' },
+    'デロイト': { domain: 'deloitte.com', color: '#86BC25', mono: 'D' },
+    'アクセンチュア': { domain: 'accenture.com', color: '#A100FF', mono: 'A' }
+  };
+
+  function extractBrandDomain(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+      let u = String(rawUrl).trim();
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      let host = new URL(u).hostname.toLowerCase();
+      host = host.replace(/^www\./, '');
+      const strip = /^(careers?|recruit|student|students|corp|jobs?|jp|entry|saiyo|shukatsu|mypage|my|www\d?)\./;
+      let guard = 0;
+      while (strip.test(host) && host.split('.').length > 2 && guard++ < 3) host = host.replace(strip, '');
+      return host;
+    } catch (e) { return ''; }
+  }
+
+  function getCompanyBrandVisual(name, url) {
+    const nm = String(name || '').trim();
+    let meta = COMPANY_BRAND_META[nm];
+    if (!meta) {
+      const key = Object.keys(COMPANY_BRAND_META).find(k => nm && (nm.includes(k) || k.includes(nm)) && nm.length >= 2);
+      if (key) meta = COMPANY_BRAND_META[key];
+    }
+    const host = (meta && meta.domain) || extractBrandDomain(url) || '';
+    let hash = 0;
+    for (let i = 0; i < nm.length; i++) hash = (hash * 31 + nm.charCodeAt(i)) >>> 0;
+    const palette = ['#5B5BD6', '#0A84FF', '#30B0C7', '#34C759', '#FF9F0A', '#FF375F', '#AF52DE', '#8E8E93'];
+    return {
+      host,
+      faviconUrl: host ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=128' : '',
+      monogram: (meta && meta.mono) || (nm ? Array.from(nm)[0] : '?'),
+      color: (meta && meta.color) || palette[hash % palette.length]
+    };
+  }
+
   window.CareerScout = {
     COMPANY_CATALOG,
     searchCatalog,
@@ -1325,6 +1402,9 @@
     fetchReadablePage,
     analyzePageContent,
     discoverCompanyFromWeb,
-    buildStarterEvents
+    buildStarterEvents,
+    COMPANY_BRAND_META,
+    extractBrandDomain,
+    getCompanyBrandVisual
   };
 })();

@@ -89,20 +89,10 @@
 
           <!-- Mobile Top Bar (respects iPhone Safe Area top on real iPhone) -->
           <div class="mobile-topbar">
-            <div class="mobile-top-left">
-              <span id="mobileModeStripe" class="mobile-mode-stripe" aria-hidden="true"></span>
-              <div style="min-width:0;flex:1;">
-                <div id="mobileTitle" class="mobile-title truncate">ななちゃん（Lv.1）</div>
-                <div id="mobileSub" class="mobile-sub truncate">ES提出や締切厳守で新衣装にランクアップ</div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2" style="flex-shrink:0;">
-              <button id="btnMobileSync" class="mobile-sync-chip" type="button" aria-label="PC⇔iPhone同期">
-                <span class="sync-dot"></span>
-                <span id="mobileSyncChipText">同期</span>
-              </button>
-              <button id="btnMobileProfile" class="mobile-gear-btn" type="button" aria-label="設定">⚙️</button>
-            </div>
+            <div id="mobileBackSlot" class="mobile-top-slot"></div>
+            <span id="mobileModeStripe" class="mobile-mode-stripe" aria-hidden="true"></span>
+            <div id="mobileTitle" class="mobile-title truncate">フォルダ</div>
+            <div id="mobileRightSlot" class="mobile-top-slot mobile-top-slot-right"></div>
           </div>
 
           <!-- Mobile GitHub OTA Update Bar -->
@@ -113,14 +103,14 @@
         <div id="mobileBody" class="mobile-body"></div>
 
         <!-- Floating Liquid Glass 5-Tab Bottom Pill Dock with Elevated Center 2D Puni-Chara -->
-        <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="iPhoneメインタブ"></nav>
+        <nav id="mobileBottomNav" class="mobile-dock-shell" aria-label="iPhoneメインタブ"></nav>
       </div>
     </div>
 
     <!-- Desktop Preview Companion Panel (hidden automatically on real iPhone!) -->
     <aside class="mobile-companion">
       <div class="sakurai-card card-pad">
-        <div class="sakurai-kicker">SAKUGLASS MOBILE UI</div>
+        <div class="sakurai-kicker">SAKUGLASS MOBILE UI v2.0</div>
         <h2 class="display-h2" style="margin:6px 0 10px;">Apple HIG × 桜井UI設計</h2>
         <p style="margin:0 0 16px;font-size:14px;color:var(--ink-body);line-height:1.65;">
           Apple HIGの<strong>Liquid Glassフローティングバー・余白グルーピング・セーフエリア設計</strong>と、桜井UIの<strong>1画面1テーマ色・ロダン系見出し・中央2Dぷにキャラ</strong>を融合したオリジナルiPhoneデザインです。

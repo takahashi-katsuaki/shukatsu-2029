@@ -25,14 +25,6 @@
       help: '志望する会社ごとの箱を開いて、夏インターンや説明会の締切をまとめて見ます'
     },
     {
-      id: 'swipe',
-      label: '締切スワイプ',
-      pcLabel: '締切＆スワイプ',
-      icon: '🔥',
-      color: '#e11d48',
-      help: '全企業の近い締切を上から見たり、カードを右に動かして提出済にできます'
-    },
-    {
       id: 'pet',
       label: 'ななちゃん',
       pcLabel: 'ななちゃん育成',
@@ -42,20 +34,20 @@
       help: 'ES提出や締切を守るたびに新衣装へランクアップする2Dぷにキャラのお部屋です'
     },
     {
-      id: 'es',
-      label: 'ES・メモ',
-      pcLabel: 'ES・メモ',
-      icon: '✍️',
-      color: '#059669',
-      help: '文字数を数えながらエントリーシートの下書きや提出管理ができます'
+      id: 'swipe',
+      label: 'スワイプ',
+      pcLabel: '締切＆スワイプ',
+      icon: '🔥',
+      color: '#e11d48',
+      help: '全企業の近い締切を上から見たり、カードを右に動かして提出済にできます'
     },
     {
-      id: 'sync',
-      label: '同期・予定',
-      pcLabel: '同期・予定',
-      icon: '☁️',
+      id: 'settings',
+      label: '設定',
+      pcLabel: '設定',
+      icon: '⚙️',
       color: '#4f46e5',
-      help: 'GmailログインでPCとiPhoneのデータをそろえ、カレンダー連携もできます'
+      help: 'チュートリアル・同期・カレンダー・表示・データ管理がここに集まっています'
     }
   ];
 
@@ -375,12 +367,12 @@
         ui: { ...seed.ui, ...(parsed.ui || {}) }
       };
       // Map legacy tab names cleanly
-      const validTabs = ['folders', 'swipe', 'pet', 'es', 'sync'];
+      const validTabs = ['folders', 'swipe', 'pet', 'es', 'settings'];
       if (merged.ui.activeTab === 'deadlines') {
         merged.ui.activeTab = 'swipe';
         merged.ui.swipeSubMode = 'list';
-      } else if (merged.ui.activeTab === 'calendar') {
-        merged.ui.activeTab = 'sync';
+      } else if (merged.ui.activeTab === 'calendar' || merged.ui.activeTab === 'sync') {
+        merged.ui.activeTab = 'settings';
       } else if (!validTabs.includes(merged.ui.activeTab)) {
         merged.ui.activeTab = 'pet';
       }
@@ -1620,7 +1612,7 @@
 
     const bar = document.getElementById('mainTabBar');
     bar.innerHTML = TABS.map((t) => {
-      const act = state.ui.activeTab === t.id;
+      const act = state.ui.activeTab === t.id || (t.id === 'folders' && state.ui.activeTab === 'es');
       if (t.isCenter) {
         return `
           <button type="button" class="nav-tab nav-tab-center ${act ? 'active' : ''}"
@@ -1773,9 +1765,9 @@
       const reports = state.pet.analysisHistory || [];
       const latest = reports.find((r) => r.category === cat) || reports[0] || null;
       subBodyHtml = `
-        <div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin-bottom:8px;">
+        ${isMobile ? '' : `<div style="font-size:13.5px;font-weight:900;color:var(--ink-black);margin-bottom:8px;">
           ✨ ${esc(state.pet.name)}があなたの企業フォルダ・締切実績・ESを分析して文章を作成します
-        </div>
+        </div>`}
         <div class="flex gap-1 flex-wrap mb-2 analysis-cat-strip">
           ${[
             ['pr', '自己PR'],
@@ -1789,7 +1781,7 @@
 
         <button type="button" class="sbtn sbtn-gold w-full mb-3" data-action="run-self-analysis"
           data-help="登録データをもとに毎回ランダムな切り口で自己分析文章を生成します（+0.10 EXP）">
-          🎲 私のデータを分析して文章をランダム生成（+0.10 EXP）
+          ${isMobile ? '🎲 自己分析をつくる' : '🎲 私のデータを分析して文章をランダム生成（+0.10 EXP）'}
         </button>
 
         ${latest ? `
@@ -1816,11 +1808,11 @@
             <button type="button" class="sbtn sbtn-sm" data-action="copy-analysis-text">📋 文章をコピー</button>
             <button type="button" class="sbtn sbtn-sm sbtn-green" data-action="save-analysis-to-es">✍️ ES・メモへ保存</button>
           </div>
-        ` : `
+        ` : (isMobile ? '' : `
           <div class="sakurai-card card-pad-sm" style="background:var(--bg-soft);font-size:13.5px;font-weight:700;color:var(--ink-body);">
             上の「🎲 私のデータを分析して文章をランダム生成」を押すと、あなたの志望業界・締切厳守実績・ESメモから<strong>自己PRや就活の軸を自動作成</strong>します！
           </div>
-        `}
+        `)}
 
         ${reports.length > 1 ? `
           <div class="mt-3">
@@ -1838,9 +1830,9 @@
       `;
     } else if (subTab === 'missions') {
       subBodyHtml = `
-        <div class="sakurai-card card-pad-sm mb-3" style="background:var(--gold-soft);border-color:var(--gold-border);font-size:13px;font-weight:800;color:var(--gold-dark);">
+        ${isMobile ? '' : `<div class="sakurai-card card-pad-sm mb-3" style="background:var(--gold-soft);border-color:var(--gold-border);font-size:13px;font-weight:800;color:var(--gold-dark);">
           🌱 じっくり成長モード（1/100）：Lv上限なし！毎日の提出やES執筆で少しずつ、永遠に成長し続けます。
-        </div>
+        </div>`}
         <div class="flex-col gap-2">
           <div class="mission-item">
             <div style="min-width:0;flex:1;">
@@ -1986,7 +1978,45 @@
     `;
 
     if (isMobile) {
-      return `${petStageCard}<div class="mt-3">${panelCard}</div>`;
+      const heroMobile = `
+        <div class="sg-pet-hero ${isPinch ? 'mood-pinch' : ''}" ${stageBgStyle}>
+          <div class="sg-pet-corner">
+            <span class="sg-pill-glass">Lv.${petInfo.level}</span>
+            <span class="sg-pill-glass">🪙 ${state.pet.coins}</span>
+          </div>
+          <div class="pet-speech-bubble sg-pet-speech">${esc(speech)}</div>
+          <button type="button" class="pet-creature-btn sg-pet-creature" data-action="pet-tap" aria-label="ななちゃんをなでる">
+            ${petPopText ? `<span class="pet-float-pop">${esc(petPopText)}</span>` : ''}
+            ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, {
+              mode: 'full',
+              paletteId: state.pet.currentPaletteId,
+              accessory: state.pet.equippedAccessory,
+              isPinch,
+              isHappy: petJustHappy
+            })}
+          </button>
+          <div class="sg-pet-exp" aria-label="EXP ${petInfo.pct.toFixed(1)}%">
+            <div class="sg-pet-exp-fill" style="width:${Math.max(2, petInfo.pct)}%;"></div>
+          </div>
+        </div>
+        <div class="sg-pet-actions-3">
+          <button type="button" class="sg-pet-act" data-action="pet-feed">🍰<span>スイーツ</span></button>
+          <button type="button" class="sg-pet-act" data-action="pet-random-evolve">🎲<span>進化</span></button>
+          <button type="button" class="sg-pet-act" data-action="run-self-analysis">🔮<span>自己分析</span></button>
+        </div>
+        <div class="mt-3">${panelCard}</div>
+        <details class="sg-quiet-details">
+          <summary>ステータスと育て方</summary>
+          <div class="sg-quiet-body">
+            <div class="sg-stat-row"><span>🔥 連続厳守</span><b>${state.pet.streak}回</b></div>
+            <div class="sg-stat-row"><span>👗 解放衣装</span><b>${unlockedCount}/10</b></div>
+            <div class="sg-stat-row"><span>✨ 無限覚醒</span><b>${state.pet.awakeningCount || 0}回</b></div>
+            <div class="sg-stat-row"><span>🏷️ 称号</span><b>${esc(state.pet.currentTitle || '星降る29卒ルーキー')}</b></div>
+            <p class="sg-quiet-note">ESや締切を守るとEXPが貯まります。成長は1/100のゆっくり速度で、ランダム進化で永遠に新しい姿になれます。ほっぺをタップするとぷにっと応援してくれます。</p>
+          </div>
+        </details>
+      `;
+      return heroMobile;
     }
 
     return `
@@ -2010,11 +2040,124 @@
   // =========================================================
   // VIEW 1: 企業フォルダ管理 (SAKURAI BLUE — CLEAN & SCANNABLE)
   // =========================================================
+  // ---------- SakuGlass v2.0: ブランドバッジ / 透かし / 短縮名 ----------
+  function sgShortName(n) {
+    const t = String(n || '').replace(/株式会社|（株）|\(株\)|ホールディングス/g, '').replace(/\s+/g, ' ').trim();
+    return t || String(n || '');
+  }
+
+  function getBrand(name, url) {
+    if (window.CareerScout && window.CareerScout.getCompanyBrandVisual) {
+      return window.CareerScout.getCompanyBrandVisual(name, url);
+    }
+    return { host: '', faviconUrl: '', monogram: Array.from(String(name || '?'))[0], color: '#5B5BD6' };
+  }
+
+  function renderBrandBadgeHTML(name, url, size = 'md') {
+    const b = getBrand(name, url);
+    return `<span class="sg-brand-icon sg-brand-${size}" style="--brand:${b.color};"><span class="sg-brand-mono">${esc(b.monogram)}</span>${b.faviconUrl ? `<img src="${esc(b.faviconUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="if(this.naturalWidth<=16)this.remove()" onerror="this.remove()">` : ''}</span>`;
+  }
+
+  function renderBrandWatermarkHTML(name, url) {
+    const b = getBrand(name, url);
+    return `<span class="sg-watermark" aria-hidden="true" style="--brand:${b.color};"><span class="sg-brand-mono">${esc(b.monogram)}</span>${b.faviconUrl ? `<img src="${esc(b.faviconUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="if(this.naturalWidth<=16)this.remove()" onerror="this.remove()">` : ''}</span>`;
+  }
+
+  function renderScoutSearchResultsMobileHTML(q, hits, exactExists) {
+    const rows = hits.slice(0, 4).map((item) => {
+      const already = findExistingCompanyByName(item.name);
+      return `
+        <div class="sg-result-row">
+          ${renderBrandBadgeHTML(item.name, item.url || item.mypageUrl, 'md')}
+          <div class="sg-result-main">
+            <div class="sg-result-name">${esc(sgShortName(item.name))}</div>
+            <div class="sg-result-sub">${esc(item.industry)}</div>
+          </div>
+          ${already
+            ? `<button type="button" class="sg-result-btn is-open" data-action="open-folder" data-company-id="${already.id}">開く</button>`
+            : `<button type="button" class="sg-result-btn" data-action="scout-add-catalog" data-catalog-name="${esc(item.name)}">＋ 追加</button>`}
+        </div>`;
+    }).join('');
+    const web = !exactExists
+      ? `
+        <div class="sg-result-row">
+          <span class="sg-brand-icon sg-brand-md" style="--brand:#5B5BD6;"><span class="sg-brand-mono">🌐</span></span>
+          <div class="sg-result-main">
+            <div class="sg-result-name">「${esc(q)}」をWebから探す</div>
+            <div class="sg-result-sub">採用ページ・ESを自動取得</div>
+          </div>
+          <button type="button" class="sg-result-btn" data-action="scout-add-web" data-query="${esc(q)}" ${scoutBusy ? 'disabled' : ''}>${scoutBusy ? '検索中…' : '取得'}</button>
+        </div>`
+      : '';
+    return `<div class="sg-results">${rows}${web}</div>`;
+  }
+
+  function renderSgDeadlineCompactHTML(ev, showCompany = true) {
+    const cmp = getCompany(ev.companyId);
+    const info = getTimeDiffInfo(ev.dateTime, ev.done);
+    const name = cmp ? sgShortName(cmp.name) : '';
+    return `
+      <div class="sg-deadline-compact lvl-${info.level} ${ev.done ? 'is-done' : ''}" data-action="open-event-detail" data-event-id="${ev.id}">
+        ${renderBrandBadgeHTML(cmp ? cmp.name : '', cmp ? cmp.url : '', 'sm')}
+        <div class="sg-dc-main">
+          <div class="sg-dc-title">${esc(showCompany ? name : ev.title)}</div>
+          <div class="sg-dc-sub">${esc(showCompany ? ev.title : formatDateJP(ev.dateTime))}</div>
+        </div>
+        <span class="sg-count-pill ${info.level}">${esc(info.label)}</span>
+        <button type="button" class="sg-check ${ev.done ? 'is-on' : ''}" data-action="toggle-done" data-event-id="${ev.id}" aria-label="${ev.done ? '未提出に戻す' : '提出済にする'}">✓</button>
+      </div>`;
+  }
+
+  function openEventDetailSheet(eventId) {
+    const ev = state.events.find((x) => x.id === eventId);
+    if (!ev) return;
+    const cmp = getCompany(ev.companyId);
+    const info = getTimeDiffInfo(ev.dateTime, ev.done);
+    const link = getEventActionUrl(ev, cmp);
+    openModal(`
+      <div class="sg-sheet-grab"></div>
+      <div class="sg-sheet-head">
+        ${renderBrandBadgeHTML(cmp ? cmp.name : '', cmp ? cmp.url : '', 'md')}
+        <div class="sg-sheet-headtext">
+          <div class="sg-sheet-co">${esc(cmp ? sgShortName(cmp.name) : '志望企業')}</div>
+          <div class="sg-sheet-type">${esc(ev.type)}${ev.isSecretRoute ? ' ・ 🕵️ 裏ルート' : ''}</div>
+        </div>
+        <button type="button" class="sg-sheet-x" data-action="close-modal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="sg-sheet-title">${esc(ev.title)}</div>
+      <div class="sg-sheet-count ${info.level}">${esc(info.label)}</div>
+      <div class="sg-sheet-meta">📅 ${formatDateJP(ev.dateTime)}<br/>📍 ${esc(ev.location || 'オンライン')}</div>
+      ${ev.note ? `<div class="sg-sheet-note">📝 ${esc(ev.note)}</div>` : ''}
+      <div class="sg-sheet-links">
+        ${link ? `<a class="sg-link-pill" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${link.isSecret ? '🕵️ 裏ルートURL' : '🔗 ページ'} ↗</a>` : ''}
+        ${cmp ? `<button type="button" class="sg-link-pill" data-action="open-company-es" data-company-id="${cmp.id}">✍️ ES</button>` : ''}
+        ${cmp ? `<button type="button" class="sg-link-pill" data-action="open-folder" data-company-id="${cmp.id}">📂 フォルダ</button>` : ''}
+        <a class="sg-link-pill" href="${esc(buildGcalUrl(ev))}" target="_blank" rel="noopener noreferrer">📅 カレンダー</a>
+      </div>
+      <button type="button" class="sg-cta ${ev.done ? 'is-undo' : ''}" data-action="toggle-done" data-event-id="${ev.id}">${ev.done ? '↩︎ 未提出に戻す' : '✅ 提出済にする'}</button>
+      <button type="button" class="sg-cta-quiet" data-action="edit-event" data-event-id="${ev.id}">✏️ 編集する</button>
+    `);
+  }
+
+  function openFolderActionsModal() {
+    openModal(`
+      <div class="sg-sheet-grab"></div>
+      <div class="sg-sheet-title" style="margin-bottom:10px;">追加する</div>
+      <div class="sg-action-list">
+        <button type="button" class="sg-action-row" data-action="open-add-event" data-secret-mode="1"><span>🕵️</span><b>裏ルート・URLを登録</b></button>
+        <button type="button" class="sg-action-row" data-action="open-add-event"><span>🔥</span><b>締切を追加</b></button>
+        <button type="button" class="sg-action-row" data-action="open-add-company"><span>＋</span><b>企業を手動で作成</b></button>
+      </div>
+      <button type="button" class="sg-cta-quiet" data-action="close-modal">閉じる</button>
+    `);
+  }
+
   function renderScoutSearchResultsHTML(rawQuery) {
     const q = String(rawQuery || '').trim();
     if (!q || !window.CareerScout) return '';
     const hits = window.CareerScout.searchCatalog(q, 6);
     const exactExists = findExistingCompanyByName(q);
+    if (state.ui.deviceMode === 'mobile') return renderScoutSearchResultsMobileHTML(q, hits, exactExists);
 
     const cards = hits.map((item) => {
       const already = findExistingCompanyByName(item.name);
@@ -2091,6 +2234,23 @@
       const rec = getCompanyRecruitUrl(c);
       const esCnt = state.esList.filter((x) => x.companyId === c.id).length;
 
+      if (isMobile) {
+        return `
+          <div class="sg-company-card ${nextInfo && nextInfo.level === 'urgent' ? 'has-urgent' : ''}" data-action="open-folder" data-company-id="${c.id}">
+            ${renderBrandWatermarkHTML(c.name, c.url)}
+            <div class="sg-cc-top">
+              ${renderBrandBadgeHTML(c.name, c.url, 'md')}
+              <div class="sg-cc-name">${esc(sgShortName(c.name))}</div>
+              ${secretCnt > 0 ? '<span class="sg-cc-secret" title="裏ルートあり">🕵️</span>' : ''}
+            </div>
+            <div class="sg-cc-bottom">
+              ${nextInfo ? `<span class="sg-count-pill ${nextInfo.level}">${esc(nextInfo.label)}</span>` : (evs.length ? '<span class="sg-count-pill done">完了 ✓</span>' : '<span class="sg-count-pill quiet">締切なし</span>')}
+              <button type="button" class="sg-es-pill" data-action="open-company-es" data-company-id="${c.id}">ES${esCnt ? ` ${esCnt}` : ''}</button>
+            </div>
+            <div class="sg-cc-progress"><i style="width:${pct}%;"></i></div>
+          </div>`;
+      }
+
       return `
         <div class="folder-card ${nextInfo && nextInfo.level === 'urgent' ? 'has-urgent' : ''}"
           data-action="open-folder" data-company-id="${c.id}"
@@ -2150,6 +2310,11 @@
         <button type="button" class="sbtn sbtn-indigo" data-action="open-add-event" data-secret-mode="1">🕵️ 裏ルート・URLを登録する</button>
       </div>`;
     }
+    if (isMobile) {
+      return q
+        ? `<div class="sg-empty">「${esc(q)}」はまだ未登録です<br/><span>上の候補から追加できます</span></div>`
+        : '<div class="sg-empty">まだ企業がありません<br/><span>上の検索から追加しよう</span></div>';
+    }
     return q
       ? `<div class="sakurai-card card-pad" style="font-weight:800;color:var(--ink-body);">
           登録済みフォルダには「${esc(q)}」がありません。上の検索結果から <strong>「⚡ 追加＆URL・ES・締切を自動反映」</strong> を押すと、そのままフォルダ作成＆自動取得できます！
@@ -2167,6 +2332,30 @@
     const totalSecretEvents = state.events.filter((e) => e.isSecretRoute).length;
     const secretFolderIds = new Set(state.events.filter((e) => e.isSecretRoute).map((e) => e.companyId));
     const popularSamples = ['トヨタ自動車株式会社', '三菱商事株式会社', '株式会社キーエンス', '株式会社リクルート', '任天堂株式会社', '株式会社NTTデータ', '株式会社三菱UFJ銀行', 'サントリーホールディングス株式会社'];
+
+    if (isMobile) {
+      const chipNames = ['トヨタ自動車株式会社', '株式会社リクルート', '任天堂株式会社', '株式会社キーエンス', '三菱商事株式会社', '株式会社NTTデータ'];
+      const chips = chipNames.map((name) => {
+        const exists = findExistingCompanyByName(name);
+        const short = sgShortName(name);
+        return `<button type="button" class="sg-brand-chip ${exists ? 'is-have' : ''}" data-action="${exists ? 'open-folder' : 'scout-add-catalog'}" ${exists ? `data-company-id="${exists.id}"` : `data-catalog-name="${esc(name)}"`}>${renderBrandBadgeHTML(name, '', 'xs')}<span>${esc(short)}</span></button>`;
+      }).join('');
+      const secretToggle = totalSecretEvents > 0 ? `
+        <div class="sg-filter-row">
+          <button type="button" class="sg-filter-pill ${!onlySecret ? 'on' : ''}" data-action="toggle-folder-secret" data-only="0">すべて ${state.companies.length}</button>
+          <button type="button" class="sg-filter-pill ${onlySecret ? 'on' : ''}" data-action="toggle-folder-secret" data-only="1">🕵️ 裏ルート ${secretFolderIds.size}</button>
+        </div>` : '';
+      return `
+        <div class="sg-hero-search">
+          <span class="sg-hero-icon" aria-hidden="true">🔍</span>
+          <input id="smartCompanySearchInput" type="search" data-action="folder-search" value="${esc(q)}" placeholder="企業名を検索" autocomplete="off" enterkeyhint="search" />
+        </div>
+        <div id="scoutSearchResults">${renderScoutSearchResultsHTML(q)}</div>
+        ${q ? '' : `<div class="sg-chip-row">${chips}</div>`}
+        ${secretToggle}
+        <div class="sg-company-grid" id="folderGridContainer">${renderFolderCardsHTML(true)}</div>
+      `;
+    }
 
     const scoutPanelHtml = `
       <div class="scout-search-panel">
@@ -2331,6 +2520,63 @@
     const scanRep = folderScanReports[cmp.id] || null;
     const defaultScanUrl = cmp.eventUrl || cmp.url || cmp.mypageUrl || '';
     const compEsCount = state.esList.filter((e) => e.companyId === cmp.id).length;
+
+    if (isMobile) {
+      const evHref = eventHref && eventHref !== rec.url ? eventHref : '';
+      return `
+        <div class="sg-detail-hero">
+          ${renderBrandWatermarkHTML(cmp.name, cmp.url)}
+          <div class="sg-dh-top">
+            ${renderBrandBadgeHTML(cmp.name, cmp.url, 'lg')}
+            <div class="sg-dh-text">
+              <div class="sg-dh-name">${esc(sgShortName(cmp.name))}</div>
+              <div class="sg-dh-sub">${esc(cmp.industry)} ・ ${done.length}/${evs.length} 提出済</div>
+            </div>
+          </div>
+          <div class="sg-cc-progress sg-dh-progress"><i style="width:${pct}%;"></i></div>
+          <div class="sg-link-row">
+            <a class="sg-link-pill" data-company-rec-link="${cmp.id}" href="${esc(rec.url)}" target="_blank" rel="noopener noreferrer">採用 ↗</a>
+            ${mypageHref ? `<a class="sg-link-pill" data-company-mypage-link="${cmp.id}" href="${esc(mypageHref)}" target="_blank" rel="noopener noreferrer">マイページ ↗</a>` : ''}
+            ${evHref ? `<a class="sg-link-pill" data-company-event-link="${cmp.id}" href="${esc(evHref)}" target="_blank" rel="noopener noreferrer">説明会 ↗</a>` : ''}
+            <button type="button" class="sg-link-pill is-accent" data-action="open-company-es" data-company-id="${cmp.id}">✍️ ES${compEsCount ? ` ${compEsCount}` : ''}</button>
+          </div>
+        </div>
+
+        <div class="sg-section-label">未提出 <b>${pending.length}</b></div>
+        <div class="sg-list">
+          ${pending.length ? pending.map((ev) => renderSgDeadlineCompactHTML(ev, false)).join('') : '<div class="sg-empty-line">未提出はありません 🎉</div>'}
+        </div>
+
+        ${done.length ? `
+          <div class="sg-section-label">提出済 <b>${done.length}</b></div>
+          <div class="sg-list">${done.map((ev) => renderSgDeadlineCompactHTML(ev, false)).join('')}</div>
+        ` : ''}
+
+        <details class="sg-quiet-details" ${scanRep && (scanRep.loading || scanRep.showPasteFallback) ? 'open' : ''}>
+          <summary>URLから締切を取り込む</summary>
+          <div class="sg-quiet-body">
+            <input class="input mono" id="folderScanUrlInput" style="font-size:13px;" value="${esc(defaultScanUrl)}" placeholder="https://…" />
+            <button type="button" class="sg-cta mt-2" data-action="scan-company-url" data-company-id="${cmp.id}" ${scanRep && scanRep.loading ? 'disabled' : ''}>${scanRep && scanRep.loading ? '解析中…' : '🔍 締切を自動取得'}</button>
+            ${scanRep ? `<div class="url-scan-report ${scanRep.warn ? 'is-warn' : ''}">${esc(scanRep.message)}</div>` : ''}
+            <textarea class="textarea mt-2" id="folderPasteExtractText" rows="3" style="min-height:76px;font-size:13px;background:#fff;" placeholder="マイページの文章を貼り付け"></textarea>
+            <button type="button" class="sg-cta-quiet" data-action="extract-company-pasted-text" data-company-id="${cmp.id}">✨ 本文から反映</button>
+          </div>
+        </details>
+
+        <details class="sg-quiet-details">
+          <summary>URL・メモ・削除</summary>
+          <div class="sg-quiet-body">
+            <label class="sg-field-label">採用ページURL</label>
+            <input class="input mono" style="font-size:13px;" data-company-url="${cmp.id}" value="${esc(cmp.url || '')}" placeholder="https://..." />
+            <label class="sg-field-label">マイページ / 説明会URL</label>
+            <input class="input mono" style="font-size:13px;" data-company-mypage-url="${cmp.id}" value="${esc(cmp.mypageUrl || cmp.eventUrl || '')}" placeholder="https://..." />
+            <label class="sg-field-label">メモ</label>
+            <textarea class="textarea" data-company-memo="${cmp.id}" placeholder="説明会で聞いたこと…">${esc(cmp.memo || '')}</textarea>
+            <button type="button" class="sg-cta-quiet is-danger" data-action="delete-company" data-company-id="${cmp.id}">この企業を削除</button>
+          </div>
+        </details>
+      `;
+    }
 
     return `
       <div class="flex justify-between items-center gap-2 flex-wrap mb-3">
@@ -2515,6 +2761,24 @@
     `;
   }
 
+  function renderSwipeCardMinimalHTML(ev) {
+    const cmp = getCompany(ev.companyId);
+    const info = getTimeDiffInfo(ev.dateTime);
+    return `
+      <div class="sg-tc-wm">${renderBrandWatermarkHTML(cmp ? cmp.name : '', cmp ? cmp.url : '')}</div>
+      <div class="sg-tc-head">
+        ${renderBrandBadgeHTML(cmp ? cmp.name : '', cmp ? cmp.url : '', 'md')}
+        <div class="sg-tc-co">${esc(cmp ? sgShortName(cmp.name) : '志望企業')}${ev.isSecretRoute ? ' 🕵️' : ''}</div>
+        <span class="sg-tc-info" aria-hidden="true">ⓘ</span>
+      </div>
+      <div class="sg-tc-count ${info.level}">${esc(info.label)}</div>
+      <div class="sg-tc-foot">
+        <div class="sg-tc-title">${esc(ev.title)}</div>
+        <div class="sg-tc-date">${formatDateJP(ev.dateTime)}</div>
+      </div>
+    `;
+  }
+
   function viewSwipeAndDeadlines(isMobile = false) {
     const subMode = state.ui.swipeSubMode || 'swipe';
     const deck = getSwipeDeck();
@@ -2551,6 +2815,27 @@
         </button>
       </div>
     `;
+
+    const sgSegment = `
+      <div class="sg-segment" role="tablist">
+        <button type="button" class="${subMode === 'swipe' ? 'on' : ''}" data-action="set-swipe-submode" data-sub="swipe">スワイプ</button>
+        <button type="button" class="${subMode === 'list' ? 'on' : ''}" data-action="set-swipe-submode" data-sub="list">一覧 ${pendingAll.length}</button>
+      </div>`;
+
+    if (isMobile && subMode === 'list') {
+      const onlySecretM = state.ui.deadlineFilter === 'SECRET';
+      const fp = onlySecretM ? pendingAll.filter((e) => e.isSecretRoute) : pendingAll;
+      const dn = getAllEventsSortedAsc().filter((e) => e.done && (!onlySecretM || e.isSecretRoute));
+      return `
+        ${sgSegment}
+        ${secretPendingCount > 0 ? `<div class="sg-filter-row">
+          <button type="button" class="sg-filter-pill ${!onlySecretM ? 'on' : ''}" data-action="set-deadline-filter" data-filter="ALL">すべて</button>
+          <button type="button" class="sg-filter-pill ${onlySecretM ? 'on' : ''}" data-action="set-deadline-filter" data-filter="SECRET">🕵️ 裏ルート ${secretPendingCount}</button>
+        </div>` : ''}
+        <div class="sg-list">${fp.length ? fp.map((ev) => renderSgDeadlineCompactHTML(ev, true)).join('') : '<div class="sg-empty-line">未提出はありません 🎉</div>'}</div>
+        ${dn.length ? `<div class="sg-section-label">提出済 <b>${dn.length}</b></div><div class="sg-list">${dn.map((ev) => renderSgDeadlineCompactHTML(ev, true)).join('')}</div>` : ''}
+      `;
+    }
 
     if (subMode === 'list') {
       const onlySecret = state.ui.deadlineFilter === 'SECRET';
@@ -2594,12 +2879,17 @@
               <div class="swipe-card ${posCls}" data-swipe-card="${ev.id}" data-is-top="${idx === 0 ? '1' : '0'}">
                 <div class="swipe-stamp stamp-yes">提出済！</div>
                 <div class="swipe-stamp stamp-no">未提出</div>
-                ${renderSwipeCardInnerHTML(ev)}
+                ${isMobile ? renderSwipeCardMinimalHTML(ev) : renderSwipeCardInnerHTML(ev)}
               </div>
             `;
           }).join('')}
         </div>
-        <div class="swipe-controls">
+        ${isMobile ? `
+        <div class="sg-swipe-controls">
+          <button type="button" class="sg-round sg-round-no" data-action="swipe-btn-no" aria-label="未提出">✕</button>
+          <button type="button" class="sg-round sg-round-undo" data-action="swipe-undo" aria-label="戻す">↩</button>
+          <button type="button" class="sg-round sg-round-yes" data-action="swipe-btn-yes" aria-label="提出済">✓</button>
+        </div>` : `<div class="swipe-controls">
           <button type="button" class="swipe-round-btn swipe-btn-no" data-action="swipe-btn-no" data-help="まだ出していない締切として次に送ります">
             <span style="font-size:22px;line-height:1;">✕</span>
             <span style="font-size:11.5px;font-weight:900;">未提出</span>
@@ -2611,7 +2901,7 @@
             <span style="font-size:22px;line-height:1;">✓</span>
             <span style="font-size:11.5px;font-weight:900;">提出済</span>
           </button>
-        </div>
+        </div>`}
       `
       : `
         <div class="sakurai-card-strong card-pad" style="text-align:center;">
@@ -2648,7 +2938,19 @@
     `;
 
     if (isMobile) {
-      return `${segmentSwitch}${stackHtml}<div class="mt-3">${reflectedCard}</div>`;
+      return `
+        ${sgSegment}
+        ${stackHtml}
+        <details class="sg-quiet-details">
+          <summary>使い方と反映ログ</summary>
+          <div class="sg-quiet-body">
+            <p class="sg-quiet-note">右へ → 提出済（フォルダに反映・ななちゃんにEXP）／ 左へ ← あとで。カードをタップすると詳細が開きます。</p>
+            ${recent.length ? recent.slice(0, 4).map((r) => `
+              <div class="sg-stat-row"><span class="truncate">${esc(sgShortName(r.companyName))} ・ ${esc(r.title)}</span><button type="button" class="sg-link-pill" data-action="jump-folder" data-company-id="${r.companyId}">開く</button></div>
+            `).join('') : '<p class="sg-quiet-note">反映ログはまだありません。</p>'}
+          </div>
+        </details>
+      `;
     }
 
     return `
@@ -2678,10 +2980,13 @@
     let startY = 0;
     let dx = 0;
     let dy = 0;
+    let pointerMoved = false;
+    let lastTapAt = 0;
 
     const onDown = (e) => {
       if (e.target.closest('button, a')) return;
       dragging = true;
+      pointerMoved = false;
       const pt = e.touches ? e.touches[0] : e;
       startX = pt.clientX;
       startY = pt.clientY;
@@ -2695,6 +3000,7 @@
       const pt = e.touches ? e.touches[0] : e;
       dx = pt.clientX - startX;
       dy = pt.clientY - startY;
+      if (Math.hypot(dx, dy) > 10) pointerMoved = true;
       if (Math.abs(dx) > 6 && e.cancelable) e.preventDefault();
       topCard.style.transform = `translate3d(${dx}px, ${dy * 0.28}px, 0) rotate(${dx * 0.045}deg)`;
       const ratio = Math.min(1, Math.abs(dx) / 95);
@@ -2713,6 +3019,15 @@
     const onUp = () => {
       if (!dragging) return;
       dragging = false;
+      if (!pointerMoved && state.ui.deviceMode === 'mobile') {
+        const now = Date.now();
+        if (now - lastTapAt > 400) {
+          lastTapAt = now;
+          topCard.style.transform = '';
+          openEventDetailSheet(eventId);
+        }
+        return;
+      }
       if (dx > 95) {
         animateSwipeOut(topCard, eventId, 'submitted');
       } else if (dx < -95) {
@@ -2758,6 +3073,60 @@
   function viewES(isMobile = false) {
     const selected = state.esList.find((e) => e.id === state.ui.selectedEsId) || state.esList[0] || null;
     if (selected) state.ui.selectedEsId = selected.id;
+
+    if (isMobile) {
+      if (!selected) {
+        return `<div class="sg-empty">ESがまだありません<br/><span>フォルダの企業から ES を開こう</span></div>
+          <button type="button" class="sg-cta" data-action="open-add-es">＋ ESを作る</button>`;
+      }
+      const esCmp = getCompany(selected.companyId);
+      const sibs = state.esList.filter((e) => e.companyId === selected.companyId);
+      const switcher = sibs.length > 1 ? `
+        <div class="sg-es-switch">
+          ${sibs.map((e) => `<button type="button" class="${e.id === selected.id ? 'on' : ''}" data-action="select-es" data-es-id="${e.id}">${esc(e.title)}</button>`).join('')}
+        </div>` : '';
+      const qCards = (selected.questions || []).map((q, idx) => {
+        const len = (q.answer || '').length;
+        const lim = q.limit || 400;
+        const pct = Math.min(100, Math.round((len / Math.max(1, lim)) * 100));
+        const over = len > lim;
+        return `
+          <div class="sg-es-card">
+            <div class="sg-es-qhead"><span class="sg-es-qno">${idx + 1}</span><div class="sg-es-prompt">${esc(q.prompt)}</div></div>
+            <textarea class="textarea sg-es-ta" data-es-q-answer="${q.id}" data-es-id="${selected.id}" placeholder="ここに入力">${esc(q.answer || '')}</textarea>
+            <div class="sg-es-meter">
+              <span class="sg-es-count ${over ? 'over' : ''}">${len} / ${lim}</span>
+              <div class="sg-es-bar"><i class="${over ? 'over' : ''}" style="width:${pct}%;"></i></div>
+            </div>
+            <div class="sg-es-quiet">
+              <button type="button" data-action="insert-template" data-es-id="${selected.id}" data-q-id="${q.id}">STAR型</button>
+              <button type="button" data-action="copy-es-answer" data-es-id="${selected.id}" data-q-id="${q.id}">コピー</button>
+            </div>
+          </div>`;
+      }).join('');
+      return `
+        <div class="sg-es-head">
+          ${renderBrandBadgeHTML(esCmp ? esCmp.name : selected.title, esCmp ? esCmp.url : '', 'md')}
+          <div class="sg-es-headtext">
+            <div class="sg-es-co">${esc(esCmp ? sgShortName(esCmp.name) : selected.title)}</div>
+            <div class="sg-es-st ${selected.status === '提出済' ? 'is-done' : ''}">${esc(selected.status)}</div>
+          </div>
+        </div>
+        ${switcher}
+        ${qCards}
+        ${selected.status !== '提出済'
+          ? `<button type="button" class="sg-cta" data-action="submit-es-reward" data-es-id="${selected.id}">✅ 提出済にする</button>`
+          : '<div class="sg-es-done">🎉 提出済</div>'}
+        <details class="sg-quiet-details">
+          <summary>メモ・設問を追加</summary>
+          <div class="sg-quiet-body">
+            <textarea class="textarea" style="min-height:80px;" data-es-memo="${selected.id}" placeholder="メモ">${esc(selected.memo || '')}</textarea>
+            <button type="button" class="sg-cta-quiet" data-action="add-es-question" data-es-id="${selected.id}">＋ 設問を追加</button>
+            <button type="button" class="sg-cta-quiet" data-action="open-add-es">＋ 別のESを作る</button>
+          </div>
+        </details>
+      `;
+    }
 
     const banner = isMobile
       ? `
@@ -2955,21 +3324,21 @@
           ${['日', '月', '火', '水', '木', '金', '土'].map((w) => `<div class="cal-head">${w}</div>`).join('')}
           ${cells.join('')}
         </div>
-        <div class="flex gap-2 flex-wrap">
+        ${isMobile ? '' : `<div class="flex gap-2 flex-wrap">
           <button type="button" class="sbtn sbtn-sm sbtn-indigo" data-action="open-confirm-decision">🎉 面談・インターン決定を登録</button>
           <button type="button" class="sbtn sbtn-sm" data-action="export-ics">📥 .icsで一括書き出し</button>
-        </div>
+        </div>`}
       </div>
     `;
 
     if (isMobile) {
-      return `${googleSyncCard}<div class="mt-3">${calCard}</div>`;
+      return renderSettingsMobileHTML(syncInfo, calCard);
     }
 
     return `
       <div class="sakurai-mode-banner">
         <div class="banner-title-wrap">
-          <h1 class="display-h1">☁️ Gmail同期 ＆ カレンダー予定</h1>
+          <h1 class="display-h1">⚙️ 設定（同期・カレンダー・使い方）</h1>
           <p class="banner-sub">PCとiPhoneの保存内容を同じGmailで同期し、面談やインターン予定もGoogleカレンダーへ反映します。</p>
         </div>
         <button type="button" class="sbtn sbtn-indigo" data-action="open-confirm-decision">🎉 面談・インターン決定を登録</button>
@@ -2978,28 +3347,132 @@
         ${googleSyncCard}
         ${calCard}
       </div>
+      <div class="mt-3 sg-settings-pc">${renderSettingsExtrasHTML(true)}</div>
+    `;
+  }
+
+  function renderTutorialItemsHTML() {
+    const items = [
+      ['🏢', '企業を追加する', 'フォルダの検索欄に企業名を入れて「＋ 追加」。採用ページ・マイページ・ESの雛形が自動で入ります。'],
+      ['🕵️', '裏ルートを登録する', 'フォルダ右上の「＋」→「裏ルート・URLを登録」。招待メールやURLを貼るだけで締切を自動で読み取ります。'],
+      ['👆', '提出をスワイプで管理', '右へ＝提出済（フォルダに反映）／左へ＝あとで。カードをタップすると詳細が開きます。'],
+      ['✍️', 'ESを書く', 'フォルダの企業カードにある「ES」ボタンから開きます。提出済にすると、ななちゃんが成長します。'],
+      ['✨', 'ななちゃんを育てる', 'ES提出や期限内の提出でEXPが貯まります。スイーツ・ランダム進化・自己分析で永遠に楽しめます。'],
+      ['📲', 'iPhoneのホーム画面に追加', 'Safariの共有ボタン →「ホーム画面に追加」。GitHubの更新は自動で反映されます。']
+    ];
+    return items.map(([ic, t, d]) => `
+      <details class="sg-tut-item">
+        <summary><span class="sg-tut-ic">${ic}</span><span>${esc(t)}</span></summary>
+        <p>${esc(d)}</p>
+      </details>`).join('');
+  }
+
+  function renderSettingsExtrasHTML(isPC = false) {
+    const ver = currentBuildInfo ? currentBuildInfo.version : 'ローカル版';
+    const tutorial = `
+      <div class="sg-group-title">使い方</div>
+      <div class="sg-group">${renderTutorialItemsHTML()}</div>`;
+    const display = `
+      <div class="sg-group-title">表示・サウンド・キャラ</div>
+      <div class="sg-group">
+        <label class="sg-row" style="cursor:pointer;"><span class="sg-row-ic">🔤</span><span class="sg-row-label">文字を大きく</span>
+          <span class="switch"><input type="checkbox" data-action="toggle-font-large" ${state.reminderSettings.fontLarge ? 'checked' : ''} /><span class="switch-slider"></span></span></label>
+        <label class="sg-row" style="cursor:pointer;"><span class="sg-row-ic">🔊</span><span class="sg-row-label">効果音</span>
+          <span class="switch"><input type="checkbox" data-action="toggle-se" ${state.reminderSettings.seEnabled ? 'checked' : ''} /><span class="switch-slider"></span></span></label>
+        <div class="sg-row sg-row-input"><span class="sg-row-ic">✨</span>
+          <input class="input" id="inputPetName" value="${esc(state.pet.name)}" maxlength="12" aria-label="キャラの名前" />
+          <button type="button" class="sg-row-mini" data-action="save-pet-name">変更</button></div>
+        <button type="button" class="sg-row" data-action="test-push-demo"><span class="sg-row-ic">🔔</span><span class="sg-row-label">通知テスト</span><span class="sg-row-chev">›</span></button>
+      </div>`;
+    const data = `
+      <div class="sg-group-title">データ</div>
+      <div class="sg-group">
+        <button type="button" class="sg-row" data-action="open-add-event" data-secret-mode="1"><span class="sg-row-ic">🕵️</span><span class="sg-row-label">裏ルート・URLを登録</span><span class="sg-row-chev">›</span></button>
+        <button type="button" class="sg-row" data-action="export-all-excel"><span class="sg-row-ic">📊</span><span class="sg-row-label">全企業Excel (.xlsx)</span><span class="sg-row-chev">›</span></button>
+        <button type="button" class="sg-row" data-action="export-json"><span class="sg-row-ic">💾</span><span class="sg-row-label">バックアップ (JSON)</span><span class="sg-row-chev">›</span></button>
+        <label class="sg-row" style="cursor:pointer;"><span class="sg-row-ic">📂</span><span class="sg-row-label">バックアップから復元</span><span class="sg-row-chev">›</span>
+          <input type="file" accept="application/json" data-action="import-json" style="display:none;" /></label>
+        <button type="button" class="sg-row" data-action="check-github-update"><span class="sg-row-ic">🔄</span><span class="sg-row-label">最新版を確認</span><span class="sg-row-val mono">${esc(ver)}</span></button>
+      </div>
+      <div class="sg-about">キャリパス29 ・ 2029年卒 就活管理</div>`;
+    return isPC ? `${tutorial}${display}${data}` : `${display}${data}`;
+  }
+
+  function renderSettingsMobileHTML(syncInfo, calCard) {
+    const sync = syncInfo.connected
+      ? `
+        <div class="sg-row"><span class="sg-row-ic">☁️</span>
+          <span class="sg-row-label"><b class="truncate" style="display:block;">${esc(state.auth.email || state.auth.name)}</b><small>最終同期 ${formatTimeShort(state.auth.lastCloudSyncAt)}</small></span>
+          <button type="button" class="sg-row-mini" data-action="google-signout">ログアウト</button></div>
+        <button type="button" class="sg-row" data-action="cloud-sync-now"><span class="sg-row-ic">🔄</span><span class="sg-row-label">今すぐ同期</span><span class="sg-row-chev">›</span></button>`
+      : `
+        <button type="button" class="sg-row sg-row-google" data-action="open-gmail-login"><span class="sg-row-ic">G</span><span class="sg-row-label">Gmailでログインして同期</span><span class="sg-row-chev">›</span></button>`;
+    return `
+      <div class="sg-group-title">同期</div>
+      <div class="sg-group">
+        ${sync}
+        <button type="button" class="sg-row" data-action="copy-sync-code"><span class="sg-row-ic">📤</span><span class="sg-row-label">同期コードをコピー</span><span class="sg-row-chev">›</span></button>
+        <button type="button" class="sg-row" data-action="open-paste-sync-code"><span class="sg-row-ic">📥</span><span class="sg-row-label">コードを貼って反映</span><span class="sg-row-chev">›</span></button>
+      </div>
+
+      <div class="sg-group-title">使い方</div>
+      <div class="sg-group">${renderTutorialItemsHTML()}</div>
+
+      <div class="sg-group-title">予定カレンダー</div>
+      <div class="sg-group sg-group-pad">${calCard}</div>
+      <div class="sg-group">
+        <button type="button" class="sg-row" data-action="open-confirm-decision"><span class="sg-row-ic">🎉</span><span class="sg-row-label">面談・インターン決定を登録</span><span class="sg-row-chev">›</span></button>
+        <button type="button" class="sg-row" data-action="export-ics"><span class="sg-row-ic">📥</span><span class="sg-row-label">.icsで書き出し</span><span class="sg-row-chev">›</span></button>
+      </div>
+
+      ${renderSettingsExtrasHTML(false)}
     `;
   }
 
   // =========================================================
   // IPHONE NATIVE STAGE & 5-TAB BOTTOM DOCK (CENTER = TAMAGOTCHI!)
   // =========================================================
+  let lastMobileScrollKey = '';
+
   function renderMobile() {
     const tab = state.ui.activeTab || 'pet';
     const petInfo = window.CareerPet.getProgressInfo(state.pet);
-    const isPinch = getOverduePendingEvents().length > 0;
     const pendingCount = getPendingEventsSortedAsc().length;
 
-    const titles = {
-      folders: ['企業フォルダ', '採用ページへ直行・締切網羅'],
-      swipe: ['締切＆スワイプ', '右スワイプで提出済 → +0.65 EXP'],
-      pet: [`${state.pet.name}（Lv.${petInfo.level}）`, `1/100永遠成長 ・ Lv.${petInfo.level + 1}まで ${petInfo.pct.toFixed(1)}%`],
-      es: ['ES・メモ', `提出済にすると${state.pet.name} +0.50 EXP`],
-      sync: ['Gmail同期・予定', 'PC⇔iPhoneデータ同期＆カレンダー']
-    };
-    const [mt, ms] = titles[tab] || titles.pet;
-    document.getElementById('mobileTitle').textContent = mt;
-    document.getElementById('mobileSub').textContent = ms;
+    const openCmp = tab === 'folders' && state.ui.openFolderId ? getCompany(state.ui.openFolderId) : null;
+    const backBtn = (action, label) => `<button type="button" class="sg-top-back" data-action="${action}"><span>‹</span>${esc(label)}</button>`;
+    const plusBtn = (attrs) => `<button type="button" class="sg-top-btn" ${attrs} aria-label="追加">＋</button>`;
+
+    let title = '';
+    let back = '';
+    let right = '';
+    if (tab === 'folders') {
+      if (openCmp) {
+        title = sgShortName(openCmp.name);
+        back = backBtn('close-folder', 'フォルダ');
+        right = plusBtn(`data-action="open-add-event" data-company-id="${openCmp.id}"`);
+      } else {
+        title = 'フォルダ';
+        right = plusBtn('data-action="open-folder-actions"');
+      }
+    } else if (tab === 'es') {
+      title = 'ES';
+      const retCmp = state.ui.esReturnFolderId ? getCompany(state.ui.esReturnFolderId) : null;
+      back = backBtn('back-from-es', retCmp ? sgShortName(retCmp.name) : 'フォルダ');
+    } else if (tab === 'swipe') {
+      title = 'スワイプ';
+      right = plusBtn('data-action="open-add-event"');
+    } else if (tab === 'pet') {
+      title = state.pet.name || 'ななちゃん';
+    } else {
+      title = '設定';
+    }
+
+    const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+    const titleEl = document.getElementById('mobileTitle');
+    if (titleEl) titleEl.textContent = title;
+    setHtml('mobileBackSlot', back);
+    setHtml('mobileRightSlot', right);
 
     const clock = document.getElementById('iosClock');
     if (clock) {
@@ -3014,19 +3487,21 @@
     else if (tab === 'es') body.innerHTML = viewES(true);
     else body.innerHTML = viewSyncAndCalendar(true);
 
-    const nav = document.getElementById('mobileBottomNav');
-    nav.innerHTML = TABS.map((t) => {
-      const act = tab === t.id;
+    const scrollKey = `${tab}|${state.ui.openFolderId || ''}|${tab === 'es' ? state.ui.selectedEsId || '' : ''}`;
+    if (scrollKey !== lastMobileScrollKey) {
+      body.scrollTop = 0;
+      lastMobileScrollKey = scrollKey;
+    }
+
+    const dockBtn = (t) => {
+      const act = tab === t.id || (t.id === 'folders' && tab === 'es');
       if (t.isCenter) {
         return `
-          <button type="button" class="mobile-tab mobile-tab-center ${act ? 'active' : ''}" data-tab="pet" style="--tab-color:${t.color};">
-            <span class="mobile-pet-lvl-pill">Lv.${petInfo.level}</span>
+          <button type="button" class="mobile-tab mobile-tab-center ${act ? 'active' : ''}" data-tab="pet" aria-label="${esc(state.pet.name || t.label)}" style="--tab-color:${t.color};">
             <span class="mobile-pet-orb">
               ${window.CareerPet.renderCreatureSvg(petInfo.displayStage.id, { mode: 'face' })}
             </span>
-            <span class="mobile-tab-label mobile-pet-label">${esc(state.pet.name || t.label)}</span>
-          </button>
-        `;
+          </button>`;
       }
       const badge = t.id === 'swipe' && pendingCount > 0 ? `<span class="mobile-tab-badge">${pendingCount}</span>` : '';
       return `
@@ -3034,9 +3509,15 @@
           ${badge}
           <span class="mobile-tab-icon">${t.icon}</span>
           <span class="mobile-tab-label">${esc(t.label)}</span>
-        </button>
-      `;
-    }).join('');
+        </button>`;
+    };
+    const mainTabs = TABS.filter((t) => t.id !== 'settings');
+    const settingsTab = TABS.find((t) => t.id === 'settings');
+    const nav = document.getElementById('mobileBottomNav');
+    nav.innerHTML = `
+      <div class="mobile-dock-pill">${mainTabs.map(dockBtn).join('')}</div>
+      <button type="button" class="mobile-dock-settings ${tab === 'settings' ? 'active' : ''}" data-tab="settings" aria-label="設定" style="--tab-color:${settingsTab.color};">${settingsTab.icon}</button>
+    `;
   }
 
   // =========================================================
@@ -3591,8 +4072,9 @@
     const tabBtn = e.target.closest('[data-tab]');
     if (tabBtn) {
       playUiSound('select');
+      const prevTab = state.ui.activeTab;
       state.ui.activeTab = tabBtn.getAttribute('data-tab');
-      if (state.ui.activeTab !== 'folders') state.ui.openFolderId = null;
+      if (state.ui.activeTab !== 'folders' || prevTab === 'folders') state.ui.openFolderId = null;
       saveState({ skipCloudPush: true, keepTimestamp: true });
       render();
       const mb = document.getElementById('mobileBody');
@@ -3916,6 +4398,7 @@
 
     if (action === 'open-folder' || action === 'jump-folder') {
       if (e.target.closest('a')) return;
+      closeModal();
       playUiSound('select');
       state.ui.activeTab = 'folders';
       state.ui.openFolderId = actEl.getAttribute('data-company-id');
@@ -3925,6 +4408,19 @@
 
     if (action === 'close-folder') {
       state.ui.openFolderId = null;
+      render();
+      return;
+    }
+
+    if (action === 'open-folder-actions') { openFolderActionsModal(); return; }
+    if (action === 'open-event-detail') { openEventDetailSheet(actEl.getAttribute('data-event-id')); return; }
+    if (action === 'test-push-demo') { triggerPushDemo(); return; }
+    if (action === 'back-from-es') {
+      playUiSound('select');
+      state.ui.activeTab = 'folders';
+      const retId = state.ui.esReturnFolderId;
+      state.ui.openFolderId = retId && getCompany(retId) ? retId : null;
+      state.ui.esReturnFolderId = null;
       render();
       return;
     }
@@ -3944,6 +4440,7 @@
     if (action === 'toggle-done') {
       const ev = state.events.find((x) => x.id === actEl.getAttribute('data-event-id'));
       if (!ev) return;
+      closeModal();
       if (!ev.done) {
         commitSwipeDecision(ev.id, 'submitted');
       } else {
@@ -4108,6 +4605,8 @@
       if (!cmp) return;
       const compEs = ensureCompanyStarterKit(cmp);
       saveState();
+      closeModal();
+      state.ui.esReturnFolderId = state.ui.activeTab === 'folders' && state.ui.openFolderId ? state.ui.openFolderId : null;
       state.ui.activeTab = 'es';
       state.ui.selectedEsId = compEs.id;
       playUiSound('select');
@@ -4428,6 +4927,14 @@
         if (excelBadge) {
           excelBadge.textContent = `${len}/${limit}`;
           excelBadge.className = `tag ${len > limit ? 'tag-red' : 'tag-green'} mono`;
+        }
+        const sgCard = t.closest('.sg-es-card');
+        if (sgCard) {
+          const cnt = sgCard.querySelector('.sg-es-count');
+          const bar = sgCard.querySelector('.sg-es-bar i');
+          const pctM = Math.min(100, Math.round((len / Math.max(1, limit)) * 100));
+          if (cnt) { cnt.textContent = `${len} / ${limit}`; cnt.classList.toggle('over', len > limit); }
+          if (bar) { bar.style.width = `${pctM}%`; bar.classList.toggle('over', len > limit); }
         }
         const card = t.closest('.sakurai-card');
         if (card && !t.closest('.excel-table')) {
@@ -4797,13 +5304,12 @@
     if (window.CareerSync.isTokenValid()) runCloudSync('auto', true);
     else openGmailLoginModal();
   });
-  document.getElementById('btnMobileSync').addEventListener('click', () => {
+  document.getElementById('btnProfileHeader').addEventListener('click', () => {
     playUiSound('select');
-    if (window.CareerSync.isTokenValid()) runCloudSync('auto', true);
-    else openGmailLoginModal();
+    state.ui.activeTab = 'settings';
+    state.ui.openFolderId = null;
+    render();
   });
-  document.getElementById('btnProfileHeader').addEventListener('click', () => openSettingsModal());
-  document.getElementById('btnMobileProfile').addEventListener('click', () => openSettingsModal());
   document.getElementById('btnSimulateIosPush').addEventListener('click', () => triggerPushDemo());
   document.getElementById('btnCheckUpdateCompanion').addEventListener('click', () => checkForGitHubUpdate(true));
   document.getElementById('btnReturnPCMobile').addEventListener('click', () => {
@@ -4819,7 +5325,9 @@
   }
 
   const initHash = (location.hash || '').replace('#', '');
-  if (['folders', 'swipe', 'pet', 'es', 'sync'].includes(initHash)) {
+  if (initHash === 'sync' || initHash === 'calendar') {
+    state.ui.activeTab = 'settings';
+  } else if (['folders', 'swipe', 'pet', 'es', 'settings'].includes(initHash)) {
     state.ui.activeTab = initHash;
   } else if (initHash === 'deadlines') {
     state.ui.activeTab = 'swipe';
